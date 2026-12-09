@@ -78,7 +78,13 @@ let
   );
 in
 {
-  config.home = {
+  options.warashi.copilot.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Enable warashi copilot configurations.";
+  };
+
+  config.home = lib.mkIf config.warashi.copilot.enable {
     activation = {
       warashi-copilot-settings-merger = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
         merge() {

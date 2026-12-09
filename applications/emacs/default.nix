@@ -18,59 +18,67 @@ let
   brainium = config.warashi.brainium.repository;
 in
 {
-  xdg = {
-    configFile = {
-      emacs-sekken-bin = {
-        target = "emacs/sekken/sekken";
-        source = sekkenServer;
-      };
-      emacs-sekken-dic = {
-        target = "emacs/sekken/system.dic.zst";
-        source = "${sekkenIpadic}/system.dic.zst";
-      };
-      emacs-sekken-jisyo = {
-        target = "emacs/sekken/SKK-JISYO.L";
-        source = "${skkSources.skkdict.src}/SKK-JISYO.L";
-      };
-      emacs-sekken-model = {
-        target = "emacs/sekken/model.zst";
-        source = "${sekkenModels}/model.zst";
-      };
-      emacs-sekken-lm = {
-        target = "emacs/sekken/lm.zst";
-        source = "${sekkenModels}/lm.zst";
-      };
-      emacs-machine = lib.mkIf (brainium != null) {
-        target = "emacs/machine.el";
-        text = ''
-          (setq my/pkm-directory "~/ghq/${brainium}/"
-                warashi-agentel-handoff-directory
-                "${config.warashi.chelly.workspaces}/${brainium}/brainium/")
-        '';
+  options.warashi.emacs.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Enable warashi emacs configurations.";
+  };
+
+  config = lib.mkIf config.warashi.emacs.enable {
+    xdg = {
+      configFile = {
+        emacs-sekken-bin = {
+          target = "emacs/sekken/sekken";
+          source = sekkenServer;
+        };
+        emacs-sekken-dic = {
+          target = "emacs/sekken/system.dic.zst";
+          source = "${sekkenIpadic}/system.dic.zst";
+        };
+        emacs-sekken-jisyo = {
+          target = "emacs/sekken/SKK-JISYO.L";
+          source = "${skkSources.skkdict.src}/SKK-JISYO.L";
+        };
+        emacs-sekken-model = {
+          target = "emacs/sekken/model.zst";
+          source = "${sekkenModels}/model.zst";
+        };
+        emacs-sekken-lm = {
+          target = "emacs/sekken/lm.zst";
+          source = "${sekkenModels}/lm.zst";
+        };
+        emacs-machine = lib.mkIf (brainium != null) {
+          target = "emacs/machine.el";
+          text = ''
+            (setq my/pkm-directory "~/ghq/${brainium}/"
+                  warashi-agentel-handoff-directory
+                  "${config.warashi.chelly.workspaces}/${brainium}/brainium/")
+          '';
+        };
       };
     };
-  };
 
-  programs.emacs-twist = {
-    inherit (inputs.my-emacs.profile.${system}) earlyInitFile;
+    programs.emacs-twist = {
+      inherit (inputs.my-emacs.profile.${system}) earlyInitFile;
 
-    enable = true;
-    emacsclient.enable = true;
-    serviceIntegration.enable = pkgs.stdenv.hostPlatform.isLinux;
-    createInitFile = true;
-    createManifestFile = true;
-    config = inputs.my-emacs.packages.${system}.default;
-    # Emacs.app は appIdentity 側で署名してから入れるので、twist からは入れない。
-    appBundle.enable = false;
-  };
+      enable = true;
+      emacsclient.enable = true;
+      serviceIntegration.enable = pkgs.stdenv.hostPlatform.isLinux;
+      createInitFile = true;
+      createManifestFile = true;
+      config = inputs.my-emacs.packages.${system}.default;
+      # Emacs.app は appIdentity 側で署名してから入れるので、twist からは入れない。
+      appBundle.enable = false;
+    };
 
-  targets.darwin.appIdentity.apps = lib.optional pkgs.stdenv.hostPlatform.isDarwin config.programs.emacs-twist.appBundle.package;
-  systemd.user.services.emacs = {
-    Service = {
-      Environment = [
-        "COLORTERM=truecolor"
-        "SSH_AUTH_SOCK=${config.home.homeDirectory}/.ssh/ssh_auth_sock"
-      ];
+    targets.darwin.appIdentity.apps = lib.optional pkgs.stdenv.hostPlatform.isDarwin config.programs.emacs-twist.appBundle.package;
+    systemd.user.services.emacs = {
+      Service = {
+        Environment = [
+          "COLORTERM=truecolor"
+          "SSH_AUTH_SOCK=${config.home.homeDirectory}/.ssh/ssh_auth_sock"
+        ];
+      };
     };
   };
 }

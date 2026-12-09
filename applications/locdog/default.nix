@@ -35,13 +35,19 @@ let
   configFile = config.home.file.".config/locdog/config.json".source;
 in
 {
+  options.warashi.locdog.enable = mkOption {
+    type = types.bool;
+    default = true;
+    description = "Enable warashi locdog configurations.";
+  };
+
   options.warashi.locdog.targets = mkOption {
     type = types.attrsOf target;
     default = { };
     description = "locdog に監視させる check。空なら locdog を動かさない。";
   };
 
-  config = mkIf (cfg.targets != { }) (mkMerge [
+  config = mkIf (cfg.enable && cfg.targets != { }) (mkMerge [
     {
       # locdog は設定の置き場所を $HOME/.config に固定しているので、xdg.configHome に依らない。
       home.file.".config/locdog/config.json".text = builtins.toJSON {

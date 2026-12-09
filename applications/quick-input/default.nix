@@ -58,9 +58,17 @@ let
   };
 in
 {
-  # Alacritty は他に使っていないので、開くとこの入力のウィンドウだけが前に出る。
-  services.skhd.config = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin ''
-    meh - i : ${lib.getExe openQuickInput} -a
-    hyper - i : ${lib.getExe openQuickInput} -na
-  '';
+  options.warashi.quick-input.enable = lib.mkOption {
+    type = lib.types.bool;
+    default = true;
+    description = "Enable warashi quick-input configurations.";
+  };
+
+  config = lib.mkIf config.warashi.quick-input.enable {
+    # Alacritty は他に使っていないので、開くとこの入力のウィンドウだけが前に出る。
+    services.skhd.config = lib.mkIf pkgs.stdenv.hostPlatform.isDarwin ''
+      meh - i : ${lib.getExe openQuickInput} -a
+      hyper - i : ${lib.getExe openQuickInput} -na
+    '';
+  };
 }

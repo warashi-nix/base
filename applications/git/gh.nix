@@ -1,18 +1,26 @@
-{ inputs, pkgs, ... }:
 {
-  programs.gh = {
-    enable = true;
-    gitCredentialHelper = {
+  inputs,
+  pkgs,
+  config,
+  lib,
+  ...
+}:
+{
+  config = lib.mkIf config.warashi.git.enable {
+    programs.gh = {
       enable = true;
-      hosts = [
-        "https://github.com"
-        "https://gist.github.com"
+      gitCredentialHelper = {
+        enable = true;
+        hosts = [
+          "https://github.com"
+          "https://gist.github.com"
+        ];
+      };
+      extensions = with pkgs; [
+        gh-dash
+        gh-poi
+        gh-stack
       ];
     };
-    extensions = with pkgs; [
-      gh-dash
-      gh-poi
-      gh-stack
-    ];
   };
 }

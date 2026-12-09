@@ -1,12 +1,16 @@
 {
   pkgs,
   inputs,
+  config,
+  lib,
   ...
 }:
 {
-  home = {
-    packages = [
-      inputs.git-wit.packages.${pkgs.stdenv.hostPlatform.system}.default
-    ];
+  config = lib.mkIf config.warashi.git.enable {
+    home = {
+      packages = [
+        inputs.git-wit.packages.${pkgs.stdenv.hostPlatform.system}.default
+      ];
+    };
   };
 }
