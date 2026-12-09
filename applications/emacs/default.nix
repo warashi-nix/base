@@ -16,12 +16,19 @@ let
   };
   sekkenServer = lib.getExe' sekkenPackage "sekken";
   brainium = config.warashi.brainium.repository;
+  handoffDirectory = config.warashi.emacs.agentelHandoffDirectory;
 in
 {
   options.warashi.emacs.enable = lib.mkOption {
     type = lib.types.bool;
     default = true;
     description = "Enable warashi emacs configurations.";
+  };
+
+  options.warashi.emacs.agentelHandoffDirectory = lib.mkOption {
+    type = lib.types.nullOr lib.types.str;
+    default = null;
+    description = "Directory of the knowledge base's handoff clone that warashi-agentel opens.";
   };
 
   config = lib.mkIf config.warashi.emacs.enable {
@@ -47,12 +54,12 @@ in
           target = "emacs/sekken/lm.zst";
           source = "${sekkenModels}/lm.zst";
         };
-        emacs-machine = lib.mkIf (brainium != null) {
+        emacs-machine = lib.mkIf (brainium != null && handoffDirectory != null) {
           target = "emacs/machine.el";
           text = ''
             (setq my/pkm-directory "~/ghq/${brainium}/"
                   warashi-agentel-handoff-directory
-                  "${config.warashi.chelly.workspaces}/${brainium}/brainium/")
+                  "${handoffDirectory}")
           '';
         };
       };

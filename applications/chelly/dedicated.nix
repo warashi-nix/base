@@ -18,7 +18,7 @@ let
   agentConfig = pkgs.linkFarm "chelly-agent-config" [
     {
       name = "claude";
-      path = config.warashi.claude.bundle;
+      path = cfg.claudeBundle;
     }
     {
       name = "managed-settings/web.json";
@@ -71,6 +71,15 @@ let
 in
 {
   options.warashi.chelly = {
+    claudeBundle = mkOption {
+      type = types.package;
+      description = "Claude Code configuration directory given to the agent.";
+    };
+    claudeExtraSettings = mkOption {
+      type = types.nullOr types.package;
+      default = null;
+      description = "Package whose main program prints settings to merge over the bundle's settings.json at activation.";
+    };
     workspaces = mkOption {
       type = types.str;
       default =
@@ -141,12 +150,12 @@ in
         run ${pkgs.coreutils}/bin/rm -rf ${escapeShellArg agentConfigPath}
         run ${pkgs.coreutils}/bin/mkdir -p ${escapeShellArg dataDir}
         run ${pkgs.coreutils}/bin/cp -RL --no-preserve=mode ${agentConfig} ${escapeShellArg agentConfigPath}
-        ${optionalString (config.warashi.claude.extraSettingsSources != [ ]) ''
+        ${optionalString (cfg.claudeExtraSettings != null) ''
           # リダイレクトで新しく作るファイルは umask の mode になるので、書き込み先は 0600 で先に作る。
           run ${pkgs.coreutils}/bin/mv ${escapeShellArg agentClaudeSettings} ${escapeShellArg agentClaudeBase}
           run ${pkgs.coreutils}/bin/install -m 0600 /dev/null ${escapeShellArg agentClaudeExtra}
           run ${pkgs.coreutils}/bin/install -m 0600 /dev/null ${escapeShellArg agentClaudeSettings}
-          run ${getExe config.warashi.claude.extraSettings} > ${escapeShellArg agentClaudeExtra}
+          run ${getExe cfg.claudeExtraSettings} >${escapeShellArg agentClaudeExtra}
           run ${getExe pkgs.jq} -s '.[0] * .[1]' ${escapeShellArg agentClaudeBase} ${escapeShellArg agentClaudeExtra} \
             > ${escapeShellArg agentClaudeSettings}
           run ${pkgs.coreutils}/bin/rm -f ${escapeShellArg agentClaudeBase} ${escapeShellArg agentClaudeExtra}

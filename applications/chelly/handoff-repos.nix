@@ -23,9 +23,4 @@ with lib;
       `chelly --handoff NAME run` を cwd に関わらず起動する clone の、handoffRepos のキー。
     '';
   };
-
-  config.warashi.chelly = mkIf (config.warashi.brainium.repository != null) {
-    handoffRepos.${config.warashi.brainium.repository} = "brainium";
-    handoffSessionRepo = config.warashi.brainium.repository;
-  };
 }
