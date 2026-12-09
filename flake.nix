@@ -198,7 +198,7 @@
                 ];
               };
               locdog-config = pkgs.callPackage ./applications/locdog/config-test.nix homeTestArgs;
-              brainium-handoff-config = pkgs.callPackage ./applications/brainium-handoff/config-test.nix homeTestArgs;
+              brainium-handoff-config = pkgs.callPackage ./checks/brainium-handoff-config.nix homeTestArgs;
               chelly-config = pkgs.callPackage ./applications/chelly/config-test.nix chellyTestArgs;
               chelly-go-proxy-config = pkgs.callPackage ./applications/chelly/go-proxy-config-test.nix chellyTestArgs;
               chelly-egress-log-config = pkgs.callPackage ./applications/chelly/egress-log-config-test.nix (
