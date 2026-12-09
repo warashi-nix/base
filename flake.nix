@@ -163,6 +163,11 @@
           modules = [ ./checks/consumer-darwin ];
         };
 
+        hosts.consumer-linux = {
+          system = "x86_64-linux";
+          modules = [ ./checks/consumer-linux ];
+        };
+
         perSystem =
           {
             lib,

@@ -34,8 +34,7 @@ in
             count = 196608;
           }
         ];
-        hashedPasswordFile =
-          if config.sops.secrets ? login-password then config.sops.secrets.login-password.path else null;
+        hashedPasswordFile = mkIf config.warashi.sops.enable config.sops.secrets.login-password.path;
         extraGroups = [
           "wheel"
           "networkmanager"
@@ -43,6 +42,6 @@ in
       };
     };
 
-    sops.secrets.login-password.neededForUsers = true;
+    sops.secrets.login-password = mkIf config.warashi.sops.enable { neededForUsers = true; };
   };
 }
