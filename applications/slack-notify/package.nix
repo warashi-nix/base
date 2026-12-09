@@ -19,7 +19,10 @@ stdenvNoCC.mkDerivation {
   pname = "slack-notify";
   version = "0.1.0";
 
-  src = ./.;
+  src = lib.fileset.toSource {
+    root = ./.;
+    fileset = lib.fileset.difference ./. (lib.fileset.fileFilter (file: file.hasExt "nix") ./.);
+  };
 
   nativeBuildInputs = [ makeWrapper ];
   nativeCheckInputs = [
