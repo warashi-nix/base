@@ -1,0 +1,519 @@
+{
+  lib,
+  runCommand,
+  bash,
+  coreutils,
+  gawk,
+  git,
+  jq,
+  nix,
+  darwinPkgs,
+  linuxPkgs,
+  homeManagerLib,
+  chellyModuleInputs,
+  stdenv,
+}:
+let
+  baseChellyHomeConfig = import ./test-home.nix {
+    inherit homeManagerLib chellyModuleInputs;
+  };
+  chellyHomeConfig =
+    args:
+    baseChellyHomeConfig (
+      args
+      // {
+        extraModules = (args.extraModules or [ ]) ++ [
+          { warashi.brainium.repository = "github.com/example/notes"; }
+        ];
+      }
+    );
+
+  installsPackage =
+    pname: home: lib.any (package: (package.pname or package.name or "") == pname) home.home.packages;
+  installsPodman = installsPackage "podman";
+
+  darwinChellyHome = chellyHomeConfig {
+    pkgs = darwinPkgs;
+    hostHomeModule = ./test-mac-host.nix;
+  };
+  darwinChellyHomeWithExtraSettings = chellyHomeConfig {
+    pkgs = darwinPkgs;
+    hostHomeModule = ./test-mac-host.nix;
+    extraModules = [
+      { warashi.claude.extraSettingsSources = [ { path = "/managed-settings.json"; } ]; }
+    ];
+  };
+  linuxChellyHome = chellyHomeConfig {
+    pkgs = linuxPkgs;
+    hostHomeModule = { };
+  };
+  vmUri = "ssh://warashi@192.0.2.2/run/user/1000/podman/podman.sock";
+  vmIdentity = "/home/warashi/.ssh/chelly-vm";
+  linuxRemoteChellyHome = chellyHomeConfig {
+    pkgs = linuxPkgs;
+    hostHomeModule = {
+      warashi.chelly = {
+        enable = true;
+        uid = 1000;
+        gid = 100;
+        remote = {
+          uri = vmUri;
+          identity = vmIdentity;
+        };
+      };
+    };
+  };
+  findWrapper =
+    home: lib.findFirst (package: (package.name or "") == "chelly-wrapper") null home.home.packages;
+  # home-manager の config は assertion が落ちていると読んだ時点で throw する。
+  evaluates = home: (builtins.tryEval home.warashi.chelly.enable).success;
+
+  tests = lib.runTests {
+    test-darwin-installs-podman-with-nix = {
+      expr = installsPodman darwinChellyHome;
+      expected = true;
+    };
+    # Linux では chelly VM を持つホストだけが chelly を有効にする。
+    test-linux-home-has-no-chelly-by-default = {
+      expr = {
+        package = installsPackage "chelly" linuxChellyHome;
+        podman = installsPodman linuxChellyHome;
+        config = linuxChellyHome.xdg.configFile ? "chelly/config.toml";
+      };
+      expected = {
+        package = false;
+        podman = false;
+        config = false;
+      };
+    };
+    test-mac-dedicated-merges-downstream-handoff-repos = {
+      expr =
+        let
+          home = chellyHomeConfig {
+            pkgs = darwinPkgs;
+            hostHomeModule = ./test-mac-host.nix;
+            extraModules = [ { warashi.chelly.handoffRepos."github.com/acme/pkm" = "main"; } ];
+          };
+        in
+        lib.filter (lib.hasInfix ":/home/warashi/ghq/") home.warashi.chelly.settings.additional_mounts;
+      expected = [
+        "/Users/warashi/chelly-workspaces/github.com/acme/pkm/main:/home/warashi/ghq/github.com/acme/pkm"
+        "/Users/warashi/chelly-workspaces/github.com/example/notes/brainium:/home/warashi/ghq/github.com/example/notes"
+      ];
+    };
+    # 秘密情報を含む extraSettingsSources は store の bundle に入れず、activation で
+    # 実体の settings.json にだけ重ね、本人以外に読ませない。
+    test-mac-dedicated-merges-extra-settings-on-activation = {
+      expr =
+        let
+          inherit (darwinChellyHomeWithExtraSettings) warashi home;
+          data = home.activation.chelly-agent-config.data;
+          settings = "${home.homeDirectory}/.local/share/chelly/agent-config/claude/settings.json";
+        in
+        {
+          runsScript = lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe warashi.claude.extraSettings)) data;
+          restricts = lib.hasInfix "install -m 0600 /dev/null ${settings}" data;
+          withoutSources = lib.hasInfix "claude-extra-settings" darwinChellyHome.home.activation.chelly-agent-config.data;
+        };
+      expected = {
+        runsScript = true;
+        restricts = true;
+        withoutSources = false;
+      };
+    };
+    # 本体の chelly を入れると wrapper と bin/chelly がぶつかるので、wrapper だけを入れる。
+    test-mac-dedicated-installs-chelly-wrapper = {
+      expr = {
+        wrapper = installsPackage "chelly-wrapper" darwinChellyHome;
+        upstream = lib.any (package: (package.pname or "") == "chelly") darwinChellyHome.home.packages;
+        chellyAgent = installsPackage "chelly-agent" darwinChellyHome;
+        workspaces = darwinChellyHome.warashi.chelly.workspaces;
+      };
+      expected = {
+        wrapper = true;
+        upstream = false;
+        chellyAgent = false;
+        workspaces = "/Users/warashi/chelly-workspaces";
+      };
+    };
+    # chelly-handoff remove は clone とその親を消すので、NixOS の runner と同じく
+    # wrapper が起動のたびに用意しないと次の switch まで起動できなくなる。
+    test-mac-dedicated-wrapper-recreates-handoff-mount-sources = {
+      expr =
+        let
+          wrapper = lib.findFirst (
+            package: (package.name or "") == "chelly-wrapper"
+          ) null darwinChellyHome.home.packages;
+        in
+        wrapper != null
+        && lib.hasInfix "mkdir -p -- /Users/warashi/chelly-workspaces /Users/warashi/chelly-workspaces/github.com/example/notes/brainium" wrapper.script.text;
+      expected = true;
+    };
+    # --profile NAME で agent の profile を選び、--handoff NAME で同じ名前の clone を集めるため、
+    # 本体は profile の入口から handoff-session を経て起動する。
+    test-mac-dedicated-wrapper-starts-through-profile-and-handoff-session = {
+      expr =
+        let
+          wrapper = lib.findFirst (
+            package: (package.name or "") == "chelly-wrapper"
+          ) null darwinChellyHome.home.packages;
+          inherit (wrapper) profile;
+        in
+        lib.hasInfix (builtins.unsafeDiscardStringContext "exec ${lib.getExe profile} \"$@\"") wrapper.script.text
+        && lib.hasInfix "/bin/chelly-handoff-session" profile.installPhase
+        && lib.hasInfix "/agent-config/managed-settings/web.json" profile.installPhase;
+      expected = true;
+    };
+    test-dedicated-starts-chelly-without-preparation-by-default = {
+      expr = {
+        entry = lib.hasSuffix "/bin/chelly" linuxRemoteChellyHome.warashi.chelly.runEntry;
+        cache = lib.filter (lib.hasInfix "chelly-prepare") linuxRemoteChellyHome.warashi.chelly.settings.additional_mounts;
+      };
+      expected = {
+        entry = true;
+        cache = [ ];
+      };
+    };
+    # 準備は handoff clone を集めた後、本体の直前に挟み、agent には準備の cache だけを read-only で見せる。
+    # 承認は VM に共有しない state に置く。
+    test-mac-dedicated-prepares-before-chelly-when-enabled = {
+      expr =
+        let
+          home = chellyHomeConfig {
+            pkgs = darwinPkgs;
+            hostHomeModule = ./test-mac-host.nix;
+            extraModules = [ { warashi.chelly.prepare.enable = true; } ];
+          };
+          inherit (home.warashi.chelly) runEntry settings runtime_options;
+          inherit (home.warashi.chelly.prepare) package;
+          installs = text: lib.hasInfix text package.installPhase;
+        in
+        {
+          entry = runEntry == lib.getExe package;
+          cache = lib.filter (lib.hasInfix "chelly-prepare") settings.additional_mounts;
+          env = lib.filter (lib.hasPrefix "--env=CHELLY_PREPARE_") runtime_options.podman.run;
+          state = installs "CHELLY_PREPARE_STATE ${home.xdg.stateHome}/chelly-prepare";
+          sharedState = lib.hasPrefix "${home.xdg.dataHome}/chelly" "${home.xdg.stateHome}/chelly-prepare";
+          next = installs "CHELLY_PREPARE_NEXT ${builtins.unsafeDiscardStringContext (lib.getExe' home.warashi.chelly.package "chelly")}";
+          agentState = lib.filter (
+            arg:
+            lib.hasInfix "claude-state" arg || lib.hasPrefix "--env-file" arg || lib.hasInfix "workspaces" arg
+          ) package.runArgs;
+        };
+      expected = {
+        entry = true;
+        cache = [ "chelly-prepare-cache:/home/warashi/.cache/chelly-prepare:ro" ];
+        env = [ "--env=CHELLY_PREPARE_CACHE=/home/warashi/.cache/chelly-prepare" ];
+        state = true;
+        sharedState = false;
+        next = true;
+        agentState = [ ];
+      };
+    };
+    # 準備も agent と同じく chelly-go-proxy から private な Go module を取る。
+    test-mac-prepare-fetches-private-go-modules-through-go-proxy = {
+      expr =
+        let
+          home = chellyHomeConfig {
+            pkgs = darwinPkgs;
+            hostHomeModule = ./test-mac-host.nix;
+            extraModules = [
+              {
+                warashi.chelly.prepare.enable = true;
+                warashi.chelly.goProxy.allow = [ "github.com/acme/private" ];
+              }
+            ];
+          };
+        in
+        lib.filter (lib.hasPrefix "--env=GO") home.warashi.chelly.prepare.package.runArgs;
+      expected = [
+        "--env=GONOSUMDB=github.com/acme/private"
+        "--env=GOPROXY=http://host.containers.internal:3140,https://proxy.golang.org"
+      ];
+    };
+    # token は中継を立てる入口にだけ path で渡し、image と準備の run 引数には載せない。
+    test-mac-prepare-relays-private-npm-registry-and-fetches-images = {
+      expr =
+        let
+          home = chellyHomeConfig {
+            pkgs = darwinPkgs;
+            hostHomeModule = ./test-mac-host.nix;
+            extraModules = [
+              {
+                warashi.chelly.prepare = {
+                  enable = true;
+                  npmRegistry.tokenFile = "/run/secrets/npm-token";
+                  images = [
+                    "docker.io/library/postgres:17"
+                    "ghcr.io/acme/tool:1"
+                  ];
+                };
+              }
+            ];
+          };
+          inherit (home.warashi.chelly.prepare) package;
+        in
+        {
+          token = lib.hasInfix "CHELLY_PREPARE_NPM_TOKEN_FILE /run/secrets/npm-token" package.installPhase;
+          runArgs = lib.filter (lib.hasInfix "npm-token") package.runArgs;
+          images = lib.filter (lib.hasPrefix "--env=CHELLY_PREPARE_IMAGES=") package.runArgs;
+        };
+      expected = {
+        token = true;
+        runArgs = [ ];
+        images = [ "--env=CHELLY_PREPARE_IMAGES=docker.io/library/postgres:17 ghcr.io/acme/tool:1" ];
+      };
+    };
+    test-linux-prepare-keeps-guest-memory-like-agents = {
+      expr =
+        let
+          home = chellyHomeConfig {
+            pkgs = linuxPkgs;
+            hostHomeModule = {
+              warashi.chelly = {
+                enable = true;
+                uid = 1000;
+                gid = 100;
+                prepare.enable = true;
+                remote = {
+                  uri = vmUri;
+                  identity = vmIdentity;
+                };
+              };
+            };
+          };
+        in
+        {
+          inherit (home.warashi.chelly.prepare.package) hostArgs;
+          entry = home.warashi.chelly.runEntry == lib.getExe home.warashi.chelly.prepare.package;
+        };
+      expected = {
+        hostArgs = [
+          "--oom-score-adj=1000"
+          "--log-driver=none"
+        ];
+        entry = true;
+      };
+    };
+    test-dedicated-leaves-egress-open-by-default = {
+      expr = {
+        containerCmd = linuxRemoteChellyHome.warashi.chelly.wrapperEnv ? CHELLY_CONTAINER_CMD;
+        profiles = lib.attrNames linuxRemoteChellyHome.warashi.chelly.profiles;
+      };
+      expected = {
+        containerCmd = false;
+        profiles = [ "web" ];
+      };
+    };
+    # chelly は container_cmd の basename で runtime_options を引くので、egress の入口は podman の名前で
+    # 置く。agent は proxy の名前を引き、入れ子の podman は中継から pull する。
+    test-mac-egress-puts-agents-behind-the-proxy-when-enabled = {
+      expr =
+        let
+          home = chellyHomeConfig {
+            pkgs = darwinPkgs;
+            hostHomeModule = ./test-mac-host.nix;
+            extraModules = [ { warashi.chelly.egress.enable = true; } ];
+          };
+          inherit (home.warashi.chelly)
+            wrapperEnv
+            profiles
+            settings
+            runtime_options
+            egress
+            ;
+          wrapper = lib.findFirst (package: (package.name or "") == "chelly-wrapper") null home.home.packages;
+        in
+        {
+          containerCmd = wrapperEnv.CHELLY_CONTAINER_CMD == lib.getExe egress.package;
+          podmanName = lib.hasSuffix "/bin/podman" wrapperEnv.CHELLY_CONTAINER_CMD;
+          exported = lib.hasInfix "export CHELLY_CONTAINER_CMD=" wrapper.script.text;
+          profiles = lib.attrNames profiles;
+          proxy = lib.filter (lib.hasPrefix "--env=HTTPS_PROXY=") runtime_options.podman.run;
+          node = lib.elem "--env=NODE_USE_ENV_PROXY=1" runtime_options.podman.run;
+          registries = lib.filter (lib.hasInfix "registries.conf.d") settings.additional_mounts;
+        };
+      expected = {
+        containerCmd = true;
+        podmanName = true;
+        exported = true;
+        profiles = [
+          "restricted"
+          "web"
+        ];
+        proxy = [ "--env=HTTPS_PROXY=http://chelly-egress-proxy:3128" ];
+        node = true;
+        registries = [
+          "/Users/warashi/.local/share/chelly/egress-registries.conf:/etc/containers/registries.conf.d/50-chelly-egress.conf:ro"
+        ];
+      };
+    };
+    # 準備も agent と同じく internal network に置き、外へは proxy だけを通す。
+    # network と proxy は egress の入口が用意し、token を持つ中継だけが上流へ出る network にもつながる。
+    test-mac-egress-puts-the-preparation-behind-the-proxy-when-both-are-enabled = {
+      expr =
+        let
+          prepared =
+            egress:
+            (chellyHomeConfig {
+              pkgs = darwinPkgs;
+              hostHomeModule = ./test-mac-host.nix;
+              extraModules = [
+                {
+                  warashi.chelly.prepare.enable = true;
+                  warashi.chelly.egress.enable = lib.mkForce egress;
+                }
+              ];
+            }).warashi.chelly;
+          inherit (prepared true) prepare egress;
+          installs = text: lib.hasInfix text prepare.package.installPhase;
+        in
+        {
+          network = installs "CHELLY_PREPARE_NETWORK chelly-egress-prepare";
+          setup = installs "CHELLY_PREPARE_SETUP ${builtins.unsafeDiscardStringContext (lib.getExe' egress.package "chelly-egress-setup")}";
+          relay = prepare.network.relayNetworks;
+          proxy = lib.filter (lib.hasPrefix "--env=HTTPS_PROXY=") prepare.package.runArgs;
+          withoutEgress = (prepared false).prepare.network.name;
+        };
+      expected = {
+        network = true;
+        setup = true;
+        relay = [ "chelly-egress" ];
+        proxy = [ "--env=HTTPS_PROXY=http://chelly-egress-proxy:3128" ];
+        withoutEgress = "chelly-prepare";
+      };
+    };
+    # 準備は proxy の後ろからも chelly-go-proxy に平文 http で届き、private な Go module を取れる。
+    # agent の profile には通さない。
+    test-mac-egress-lets-the-preparation-reach-go-proxy = {
+      expr =
+        let
+          squid =
+            allow:
+            lib.splitString "\n"
+              (builtins.fromJSON
+                (chellyHomeConfig {
+                  pkgs = darwinPkgs;
+                  hostHomeModule = ./test-mac-host.nix;
+                  extraModules = [
+                    {
+                      warashi.chelly.prepare.enable = true;
+                      warashi.chelly.goProxy.allow = allow;
+                    }
+                  ];
+                }).warashi.chelly.egress.package.spec.text
+              ).proxy.config;
+          goProxyLines = lines: lib.filter (lib.hasInfix "go_proxy") lines;
+        in
+        {
+          withGoProxy = goProxyLines (squid [ "github.com/acme/private" ]);
+          withoutGoProxy = goProxyLines (squid [ ]);
+        };
+      expected = {
+        withGoProxy = [
+          "acl go_proxy dstdomain -n host.containers.internal"
+          "acl go_proxy_port port 3140"
+          "http_access allow from_prepare !CONNECT go_proxy go_proxy_port"
+        ];
+        withoutGoProxy = [ ];
+      };
+    };
+    # 準備の宛先は repo の依存で変わるので名前では絞らず、web と同じく公開の 80・443 だけを通す。
+    test-mac-egress-lets-the-preparation-reach-public-web = {
+      expr = lib.filter (lib.hasInfix "_prepare") (
+        lib.splitString "\n"
+          (builtins.fromJSON
+            (chellyHomeConfig {
+              pkgs = darwinPkgs;
+              hostHomeModule = ./test-mac-host.nix;
+              extraModules = [ { warashi.chelly.prepare.enable = true; } ];
+            }).warashi.chelly.egress.package.spec.text
+          ).proxy.config
+      );
+      expected = [
+        "acl from_prepare myportname prepare"
+        "http_access deny from_prepare CONNECT !tls"
+        "http_access allow from_prepare web_ports !private"
+      ];
+    };
+    # 本人の podman は host のまま使えるよう、専用入口から呼ぶ podman だけを guest に向ける。
+    test-linux-remote-wrapper-targets-vm-only = {
+      expr =
+        let
+          text = (findWrapper linuxRemoteChellyHome).script.text;
+          exports = lib.filter (lib.hasPrefix "export CONTAINER_") (lib.splitString "\n" text);
+        in
+        {
+          inherit exports;
+          exportsFirst = lib.hasPrefix "#!${linuxPkgs.runtimeShell}\nexport CONTAINER_" text;
+          ownerPodmanConfig = linuxRemoteChellyHome.services.podman.enable;
+          podman = installsPodman linuxRemoteChellyHome;
+          macExports = lib.hasInfix "export CONTAINER_" (findWrapper darwinChellyHome).script.text;
+        };
+      expected = {
+        exports = [
+          "export CONTAINER_HOST=${lib.escapeShellArg vmUri}"
+          "export CONTAINER_SSHKEY=${lib.escapeShellArg vmIdentity}"
+        ];
+        exportsFirst = true;
+        ownerPodmanConfig = false;
+        podman = true;
+        macExports = false;
+      };
+    };
+    test-linux-chelly-requires-remote-vm = {
+      expr = {
+        withoutRemote = evaluates (chellyHomeConfig {
+          pkgs = linuxPkgs;
+          hostHomeModule = {
+            warashi.chelly = {
+              enable = true;
+              uid = 1000;
+              gid = 100;
+            };
+          };
+        });
+        withRemote = evaluates linuxRemoteChellyHome;
+      };
+      expected = {
+        withoutRemote = false;
+        withRemote = true;
+      };
+    };
+    test-mac-dedicated-wrapper-ships-completions = {
+      expr =
+        let
+          wrapper = lib.findFirst (
+            package: (package.name or "") == "chelly-wrapper"
+          ) null darwinChellyHome.home.packages;
+        in
+        {
+          name = wrapper.completions.name or null;
+          joined = lib.elem "${wrapper.completions or ""}" wrapper.paths;
+        };
+      expected = {
+        name = "chelly-completions";
+        joined = true;
+      };
+    };
+  };
+in
+assert lib.assertMsg (tests == [ ]) (builtins.toJSON tests);
+runCommand "chelly-config-check"
+  {
+    nativeBuildInputs = [
+      bash
+      coreutils
+      gawk
+      git
+      jq
+      nix
+    ];
+  }
+  # 作業場所を $out ではなく $TMPDIR に置くのは、実 nix の入れ子 store や cache、
+  # 実 nix の store path を埋め込んだラッパーを check の出力に残さないため。
+  # 判定に使う出力は失敗時に build log へ出るので、$out には何も写さない。
+  ''
+    ${bash}/bin/bash ${./entrypoint-test.sh} ${./Dockerfile} "$TMPDIR/entrypoint-test" ${nix}/bin/nix ${stdenv.hostPlatform.system}
+    mkdir "$out"
+  ''

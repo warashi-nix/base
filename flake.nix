@@ -177,6 +177,17 @@
             pkgs,
             ...
           }:
+          let
+            homeTestArgs = {
+              homeManagerLib = inputs.home-manager.lib;
+              inherit inputs;
+              darwinPkgs = self.darwinConfigurations.consumer-darwin.pkgs;
+              linuxPkgs = self.nixosConfigurations.consumer-linux.pkgs;
+            };
+            chellyTestArgs = removeAttrs homeTestArgs [ "inputs" ] // {
+              chellyModuleInputs = inputs;
+            };
+          in
           {
             checks = inputs'.my-emacs.checks // {
               devShell = config.devShells.default;
@@ -186,7 +197,14 @@
                   self.nixosConfigurations.consumer-linux
                 ];
               };
-              git-check-new-ignored = pkgs.callPackage ./applications/git/handoff/package.nix { };
+              locdog-config = pkgs.callPackage ./applications/locdog/config-test.nix homeTestArgs;
+              brainium-handoff-config = pkgs.callPackage ./applications/brainium-handoff/config-test.nix homeTestArgs;
+              chelly-config = pkgs.callPackage ./applications/chelly/config-test.nix chellyTestArgs;
+              chelly-go-proxy-config = pkgs.callPackage ./applications/chelly/go-proxy-config-test.nix chellyTestArgs;
+              chelly-egress-log-config = pkgs.callPackage ./applications/chelly/egress-log-config-test.nix (
+                removeAttrs chellyTestArgs [ "linuxPkgs" ]
+              );
+              git-check-new-ignored =pkgs.callPackage ./applications/git/handoff/package.nix { };
               brainium-handoff-pending = pkgs.callPackage ./applications/brainium-handoff/package.nix { };
               require-signed-push = pkgs.callPackage ./applications/git/signed-push/package.nix { };
               slack-notify = pkgs.callPackage ./applications/slack-notify/package.nix { };
