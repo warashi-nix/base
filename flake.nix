@@ -180,6 +180,12 @@
           {
             checks = inputs'.my-emacs.checks // {
               devShell = config.devShells.default;
+              option-naming = pkgs.callPackage ./checks/option-naming.nix {
+                systems = [
+                  self.darwinConfigurations.consumer-darwin
+                  self.nixosConfigurations.consumer-linux
+                ];
+              };
               git-check-new-ignored = pkgs.callPackage ./applications/git/handoff/package.nix { };
               brainium-handoff-pending = pkgs.callPackage ./applications/brainium-handoff/package.nix { };
               require-signed-push = pkgs.callPackage ./applications/git/signed-push/package.nix { };
