@@ -111,6 +111,7 @@ in
               type = "tap";
               id = tap;
               mac = "02:00:00:c4:e1:01";
+              tap.vhost = true;
             }
           ];
           shares = [
