@@ -32,10 +32,10 @@ let
       extraSpecialArgs = { inherit inputs; };
       modules = [
         sopsSecretsStub
-        ../applications/brainium
-        ../applications/brainium-handoff/default.nix
-        ../applications/locdog/default.nix
-        ../applications/slack-notify/default.nix
+        ../brainium
+        ./default.nix
+        ../locdog/default.nix
+        ../slack-notify/default.nix
         {
           home = {
             username = "warashi";

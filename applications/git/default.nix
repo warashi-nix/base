@@ -8,7 +8,7 @@
 
   imports = (
     builtins.map (module: ./. + "/${module}") (
-      builtins.filter (x: x != "default.nix" && lib.strings.hasSuffix ".nix" x) (
+      builtins.filter (x: x != "default.nix" && x != "checks.nix" && lib.strings.hasSuffix ".nix" x) (
         builtins.attrNames (builtins.readDir ./.)
       )
     )

@@ -184,57 +184,20 @@
               darwinPkgs = self.darwinConfigurations.consumer-darwin.pkgs;
               linuxPkgs = self.nixosConfigurations.consumer-linux.pkgs;
             };
-            chellyTestArgs = removeAttrs homeTestArgs [ "inputs" ] // {
-              chellyModuleInputs = inputs;
-            };
           in
           {
-            checks = inputs'.my-emacs.checks // {
-              devShell = config.devShells.default;
-              option-naming = pkgs.callPackage ./checks/option-naming.nix {
-                systems = [
-                  self.darwinConfigurations.consumer-darwin
-                  self.nixosConfigurations.consumer-linux
-                ];
+            checks =
+              inputs'.my-emacs.checks
+              // import ./applications/checks.nix { inherit pkgs homeTestArgs; }
+              // {
+                devShell = config.devShells.default;
+                option-naming = pkgs.callPackage ./checks/option-naming.nix {
+                  systems = [
+                    self.darwinConfigurations.consumer-darwin
+                    self.nixosConfigurations.consumer-linux
+                  ];
+                };
               };
-              locdog-config = pkgs.callPackage ./applications/locdog/config-test.nix homeTestArgs;
-              brainium-handoff-config = pkgs.callPackage ./checks/brainium-handoff-config.nix homeTestArgs;
-              chelly-config = pkgs.callPackage ./applications/chelly/config-test.nix chellyTestArgs;
-              chelly-go-proxy-config = pkgs.callPackage ./applications/chelly/go-proxy-config-test.nix chellyTestArgs;
-              chelly-egress-log-config = pkgs.callPackage ./applications/chelly/egress-log-config-test.nix (
-                removeAttrs chellyTestArgs [ "linuxPkgs" ]
-              );
-              git-check-new-ignored = pkgs.callPackage ./applications/git/handoff/package.nix { };
-              brainium-handoff-pending = pkgs.callPackage ./applications/brainium-handoff/package.nix { };
-              require-signed-push = pkgs.callPackage ./applications/git/signed-push/package.nix { };
-              slack-notify = pkgs.callPackage ./applications/slack-notify/package.nix { };
-              claude-extra-settings = pkgs.callPackage ./applications/claude/extra-settings-test.nix { };
-              chelly-session-messaging = pkgs.callPackage ./applications/chelly/session-messaging-test.nix { };
-              chelly-build-hooks = pkgs.callPackage ./applications/chelly/build-hooks-test.nix { };
-              chelly-go-proxy = pkgs.callPackage ./applications/chelly/go-proxy/package.nix { };
-              chelly-egress = pkgs.callPackage ./applications/chelly/egress/package.nix {
-                spec = "/dev/null";
-              };
-              chelly-gvproxy-egress-log = pkgs.callPackage ./applications/chelly/egress-log/package.nix {
-                logPath = "/tmp/chelly-egress.log";
-              };
-              chelly-handoff-session = pkgs.callPackage ./applications/chelly/handoff-session/package.nix {
-                next = "/bin/false";
-                workspaces = "/srv/chelly-workspaces";
-                sessionDirectory = "/srv/chelly-workspaces/github.com/example/repo/repo";
-              };
-              chelly-prepare = pkgs.callPackage ./applications/chelly/prepare/package.nix {
-                stateDirectory = "/tmp/chelly-prepare";
-                workspaces = "/srv/chelly-workspaces";
-                next = "/bin/false";
-              };
-              chelly-profile = pkgs.callPackage ./applications/chelly/profile/package.nix {
-                profiles.web = [
-                  "/tmp/managed-settings.json:/etc/claude-code/managed-settings.json:ro"
-                ];
-                next = "/bin/false";
-              };
-            };
             apps = inputs'.my-emacs.packages.default.makeApps {
               lockDirName = "applications/emacs/twist/lock";
             };
