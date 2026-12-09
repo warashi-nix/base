@@ -60,7 +60,8 @@ in
 {
   options.warashi.quick-input.enable = lib.mkOption {
     type = lib.types.bool;
-    default = true;
+    default = config.warashi.alacritty.enable && config.warashi.emacs.enable;
+    defaultText = lib.literalExpression "config.warashi.alacritty.enable && config.warashi.emacs.enable";
     description = "Enable warashi quick-input configurations.";
   };
 
