@@ -1,0 +1,2 @@
+(warashi-chelly-workspace :fetcher github
+                          :repo "warashi-nix/base")

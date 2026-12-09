@@ -1,0 +1,728 @@
+#+STARTUP: overview
+
+* Header
+#+begin_src emacs-lisp
+;;; init.el ---  -*- lexical-binding: t -*-
+;;; Code:
+#+end_src
+
+* language environment
+#+begin_src emacs-lisp
+(set-language-environment 'utf-8)
+#+end_src
+
+* custom-file
+#+begin_src emacs-lisp
+(let ((machine-file (locate-user-emacs-file "machine.el")))
+  (when (file-readable-p machine-file)
+    (load-file machine-file)))
+(setopt custom-file (locate-user-emacs-file "custom.el"))
+(when (file-readable-p custom-file)
+  (load-file custom-file))
+#+end_src
+
+* setup.el
+#+begin_src emacs-lisp
+(eval-when-compile
+  (require 'setup)
+  (require 'cl-lib)
+
+  (defmacro defsetup (name signature &rest body)
+    "Shorthand for `setup-define'.
+  NAME is the name of the local macro.  SIGNATURE is used as the
+  argument list for FN.  If BODY starts with a string, use this as
+  the value for :documentation.  Any following keywords are passed
+  as OPTS to `setup-define'."
+    (declare (debug defun))
+    (let (opts)
+      (when (stringp (car body))
+        (setq opts (nconc (list :documentation (pop body))
+                          opts)))
+      (while (keywordp (car body))
+        (let* ((prop (pop body))
+               (val `',(pop body)))
+          (setq opts (nconc (list prop val) opts))))
+      `(setup-define ,name
+         (cl-function (lambda ,signature ,@body))
+         ,@opts)))
+
+  (defsetup :package (package)
+            "Fake installation of PACKAGE."
+            :repeatable t
+            :shorthand cadr)
+
+  (defsetup :nixpkgs (nixpkgs)
+            "Fake installation of packages from NIXPKGS for executables."
+            :repeatable t)
+
+  (defsetup :opt (&rest pairs)
+            "Set the option NAME to VAL using `setopt'."
+            :after-loaded t
+            `(setopt ,@pairs))
+
+  (defsetup :global-keymap (key command)
+            "Globally bind KEY to COMMAND."
+            :repeatable t
+            `(keymap-global-set ,key ,command))
+
+  (defsetup :keymap (key command)
+            "Use `keymap-set' to define keybindings."
+            :after-loaded t
+            :repeatable t
+            `(keymap-set ,(setup-get 'map) ,key ,command))
+
+  (defsetup :defer (sec &optional func)
+            "Call a function at N seconds after init."
+            `(add-hook 'after-init-hook
+                       (lambda nil
+                         (run-with-timer ,sec nil
+                                         ,(or func
+                                              `(function ,(setup-get 'mode)))))))
+
+  (defsetup :after-init (func &rest args)
+            "Run func with ARGS after init."
+            `(add-hook 'after-init-hook
+                       ,(if args
+                            `(lambda nil (,func ,@args))
+                          `(function ,func)))))
+#+end_src
+
+* 基本キーバインド
+#+begin_src emacs-lisp
+(define-key key-translation-map (kbd "C-h") (kbd "<DEL>"))
+#+end_src
+
+#+begin_src emacs-lisp
+(static-if (eq system-type 'darwin)
+    (global-set-key (kbd "C-x C-c") #'server-edit))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup emacs
+  (:global-keymap "C-c c" #'compile))
+#+end_src
+
+* シェル/環境
+** exec-path-from-shell
+#+begin_src emacs-lisp
+(setup (:package exec-path-from-shell)
+  (:opt exec-path-from-shell-variables '("PATH" "MANPATH" "SSH_AUTH_SOCK" "SSH_AGENT_PID" "GPG_AGENT_INFO" "LANG" "LC_CTYPE" "NIX_SSL_CERT_FILE" "NIX_PATH")
+        exec-path-from-shell-arguments nil)
+  (defun my/login-shell-environment-entries ()
+    "クリーンな環境で起動したログインシェルの環境変数を NAME=VALUE のリストで返す。"
+    ;; nix-darwin や home-manager の環境構築は __NIX_DARWIN_SET_ENVIRONMENT_DONE
+    ;; などのガードで二重実行を避けており、Emacs の環境を引き継いだシェルでは
+    ;; スキップされて現在の環境がそのまま返ってくるため、env -i で空の環境から
+    ;; 起動してガードを迂回する
+    (with-temp-buffer
+      (apply #'call-process "/usr/bin/env" nil '(t nil) nil
+             "-i"
+             (append
+              (mapcan (lambda (name)
+                        (when-let* ((value (getenv name)))
+                          (list (concat name "=" value))))
+                      '("HOME" "USER" "LOGNAME" "SHELL"))
+              (list (or (getenv "SHELL") shell-file-name) "-l" "-c" "env -0")))
+      (split-string (buffer-string) "\0" t)))
+  (defun my/import-login-shell-environment ()
+    "ログインシェルの環境変数を全てコピーし、PATH と exec-path を更新する。"
+    ;; シェルセッション固有の状態を表す変数は GUI Emacs 側の実態と食い違うため取り込まない
+    (let ((wrapper-path (split-string (or (getenv "PATH") "") path-separator t))
+          (exclude '("_" "SHLVL" "PWD" "OLDPWD" "TERM" "TTY" "HOME" "USER" "LOGNAME" "SHELL")))
+      (dolist (entry (my/login-shell-environment-entries))
+        (when-let* ((pos (string-search "=" entry))
+                    (name (substring entry 0 pos)))
+          (when (and (string-match-p "\\`[A-Za-z_][A-Za-z0-9_]*\\'" name)
+                     (not (member name exclude)))
+            (setenv name (substring entry (1+ pos))))))
+      ;; twist の wrapper が --prefix PATH で足した nix store のパスはログイン
+      ;; シェル側に存在しないため、コピーで消えたエントリを前置し直す
+      (let* ((new-path (split-string (or (getenv "PATH") "") path-separator t))
+             (missing (seq-remove (lambda (dir) (member dir new-path)) wrapper-path)))
+        (setenv "PATH" (string-join (append missing new-path) path-separator))
+        (setq exec-path (append missing new-path (list exec-directory))))))
+  (defun my/initialize-environment ()
+    "darwin ではログインシェルの環境変数を全てコピーし、それ以外では exec-path-from-shell で初期化する。"
+    (static-if (eq system-type 'darwin)
+        (my/import-login-shell-environment)
+      (exec-path-from-shell-initialize)))
+  (:after-init my/initialize-environment))
+#+end_src
+
+** twist
+#+begin_src emacs-lisp
+(setup (:package twist)
+  (:after-init twist-watch-mode))
+#+end_src
+
+** envrc
+#+begin_src emacs-lisp
+(setup (:package envrc)
+  (:opt envrc-async t
+        envrc-remote t
+        envrc-supported-tramp-methods '("ssh" "sshx"))
+  (:after-init envrc-global-mode))
+#+end_src
+
+** age
+#+begin_src emacs-lisp
+(setup (:package age)
+  (:nixpkgs age)
+  (:opt age-default-identity "~/.config/age/secret-key"
+        age-default-recipient '("~/.config/age/public-key"))
+  (:after-init age-file-enable))
+#+end_src
+
+** term-title
+#+begin_src emacs-lisp
+(setup (:package term-title)
+  (:defer 0.1))
+#+end_src
+
+** kkp
+xterm.el の modifyOtherKeys では TAB や RET のようなキーが修飾子付きでも素の文字に潰れ、 =C-<tab>= などが届かない。
+
+xterm-extra-capabilities を自動検出に任せないのは、初期化中に打鍵やフレーム切り替えが届くと問い合わせの応答がキー入力として漏れるため。同期問い合わせは応答待ちに別のイベントが来るとハンドラを失い、非同期の Primary DA 問い合わせは kkp と同じ =\e[?= のハンドラを奪い合う。
+
+#+begin_src emacs-lisp
+(setup (:package kkp)
+  ;; reportBackground (OSC 10/11) は応答がキー入力として漏れうるので含めない。
+  (:opt xterm-extra-capabilities '(modifyOtherKeys setSelection))
+  ;; GUI フレームでは端末のキー入力を経由しないため、global-kkp-mode は
+  ;; 何もせず終わる。TTY 限定のガードは不要。
+  (:after-init global-kkp-mode))
+#+end_src
+
+** xt-mouse
+#+begin_src emacs-lisp
+(setup xt-mouse
+  ;; xterm-mouse-mode の autoload が効かない環境があるため require する。
+  (:require xt-mouse)
+  ;; after-init-hook では emacsclient -nw で後から作った TTY のマウス報告
+  ;; 初期化が走らないので、端末ごとに呼ばれる tty-setup-hook を使う。
+  (add-hook 'tty-setup-hook #'xterm-mouse-mode))
+#+end_src
+
+* 入力・編集
+** sekken
+#+begin_src emacs-lisp
+(setup (:package sekken)
+  (setopt default-input-method "japanese-sekken"
+          mode-line-collapse-minor-modes '(sekken-mode)
+          mode-line-collapse-minor-modes-to "")
+  (:require sekken)
+  (:opt sekken-server-program (locate-user-emacs-file "sekken/sekken")
+        sekken-server-dic (locate-user-emacs-file "sekken/system.dic.zst")
+        sekken-server-model (locate-user-emacs-file "sekken/model.zst")
+        sekken-server-jisyo (locate-user-emacs-file "sekken/SKK-JISYO.L")
+        sekken-server-lm (locate-user-emacs-file "sekken/lm.zst")))
+#+end_src
+
+** quick-input
+#+begin_src emacs-lisp
+(setup (:package warashi-quick-input))
+#+end_src
+
+** puni
+#+begin_src emacs-lisp
+(setup (:package puni)
+  (:with-hook prog-mode-hook
+    (:hook puni-mode)))
+#+end_src
+
+* 言語モード
+** eglot
+#+begin_src emacs-lisp
+(setup eglot
+  (:when-loaded
+    (add-to-list 'eglot-server-programs
+                 '(fish-mode . ("fish-lsp" "start")))))
+#+end_src
+
+** org
+#+begin_src emacs-lisp
+;; org-mem は org-id が読み込み済みのときだけスキャン結果を org-id-locations
+;; へ同期する。先に読み込まないと、起動直後は ID リンクを辿れない。
+(setup (:package org-mem)
+  (:after-init (lambda ()
+                 (require 'org-id)
+                 (org-mem-updater-mode 1))))
+
+(setup (:package org-node)
+  (:global-keymap "C-c o n" org-node-global-prefix-map)
+  (:when-loaded
+    (org-node-cache-mode 1)
+    (org-node-seq-mode 1)))
+
+(setup (:package org)
+  (:also-load org-tempo)
+  (:with-hook org-agenda-mode-hook
+    (:hook #'hack-dir-local-variables-non-file-buffer))
+  (:with-hook org-mode-hook
+    (:hook #'auto-fill-mode))
+  (:global-keymap "C-c o c" #'org-capture
+                  "C-c o a" #'org-agenda)
+  (:opt org-tags-column -120
+        org-agenda-tags-column -120
+        org-src-preserve-indentation t))
+#+end_src
+
+** brainium
+custom.el は init 冒頭でロードされ、defcustom は束縛済みの値や saved-value を
+標準値より優先するので、custom.el 側に with-eval-after-load は要らない。
+
+#+begin_src emacs-lisp
+(defcustom my/pkm-directory "~/org/"
+  "PKM リポジトリのルートディレクトリ。"
+  :type 'directory
+  :group 'org)
+
+(defcustom my/pkm-extra-capture-templates nil
+  "PKM 用にマシン固有で追加する `org-capture-templates' のエントリ。"
+  :type 'sexp
+  :group 'org)
+#+end_src
+
+:opt を使わず即時の setopt で導出するのは、:opt はパッケージロード時まで遅延され、
+custom.el で導出値を直接上書きしたときに順序が絡むため。
+
+#+begin_src emacs-lisp
+(setopt org-mem-watch-dirs (list my/pkm-directory)
+        org-node-file-directory-ask (file-name-concat my/pkm-directory "notes/"))
+#+end_src
+
+#+begin_src emacs-lisp
+(setopt org-capture-templates
+        `(("i" "Inbox" entry
+           (file ,(file-name-concat my/pkm-directory "inbox.org"))
+           "* %?\n:PROPERTIES:\n:ID: %(org-id-new)\n:CAPTURED: %U\n:END:")
+          ,@my/pkm-extra-capture-templates))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup (:package warashi-pkm-capture)
+  (:require warashi-pkm-capture)
+  (:global-keymap "C-c o p" #'warashi-pkm-capture-sync))
+
+;; 既に値が入っていれば、custom.el で直接指定された値なので上書きしない。
+(unless warashi-pkm-capture-inbox-file
+  (setopt warashi-pkm-capture-inbox-file
+          (file-name-concat my/pkm-directory "inbox.org")))
+(unless warashi-pkm-capture-orglint-command
+  (setopt warashi-pkm-capture-orglint-command
+          (let ((dir (directory-file-name (expand-file-name my/pkm-directory))))
+            (list "nix" "shell" (concat dir "#brainium-tools")
+                  "--command" "orglint" "-fix" dir))))
+#+end_src
+
+#+begin_src emacs-lisp
+(setopt org-agenda-files (list (file-name-concat my/pkm-directory "tasks.org")))
+#+end_src
+
+#+begin_src emacs-lisp
+;; org-node-seq-def-on-filepath-sort-by-basename は使わない。呼び出すと
+;; init 評価時に org-node-seq のロードが必要になるうえ、:creator が
+;; journal/<YYYY>/ の年サブディレクトリ配置を表現できないため、同ヘルパー
+;; 相当の定義を書き下して :creator だけ差し替えている。
+(setopt org-node-seq-defs
+        (let ((dir (file-name-as-directory
+                    (file-truename (file-name-concat my/pkm-directory "journal/")))))
+          `(("d"
+             :name "Journal"
+             :version 2
+             :classifier (lambda (node)
+                           (when (string-prefix-p ,dir (org-mem-entry-file-truename node))
+                             (let ((path (org-mem-entry-file node)))
+                               (cons (file-name-base path) path))))
+             :whereami (lambda ()
+                         (when buffer-file-name
+                           (let ((file-name (org-mem-file-known-p buffer-file-name)))
+                             (when (and file-name (string-prefix-p ,dir file-name))
+                               (file-name-base file-name)))))
+             :prompter (lambda (key)
+                         (let ((org-node-seq-that-marks-calendar key))
+                           (org-read-date)))
+             :try-goto (lambda (item)
+                         (org-node-seq-try-goto-file (cdr item)))
+             :creator (lambda (sortstr key)
+                        (let ((org-node-creation-fn #'org-node-new-file)
+                              (org-node-file-directory-ask
+                               (file-name-concat ,dir (substring sortstr 0 4))))
+                          (org-node-create sortstr (org-id-new) key)))))))
+#+end_src
+
+** nix
+#+begin_src emacs-lisp
+(setup (:package nix-ts-mode)
+  (:nixpkgs "nil")
+  (:match-file "*.nix")
+  (:hook eglot-ensure))
+#+end_src
+
+** go
+#+begin_src emacs-lisp
+(setup go-ts-mode
+  (:nixpkgs gopls)
+  (:match-file "*.go")
+  (:hook eglot-ensure))
+#+end_src
+
+** terraform
+#+begin_src emacs-lisp
+(setup (:package terraform-mode)
+  (:nixpkgs terraform terraform-ls)
+  (:match-file "*.tf")
+  (:hook eglot-ensure))
+#+end_src
+
+** markdown
+#+begin_src emacs-lisp
+(setup (:package md-mode)
+  (:match-file "*.md"))
+(setup (:package textui))
+#+end_src
+
+** bash
+#+begin_src emacs-lisp
+(setup bash-ts-mode
+  (:nixpkgs bash-language-server)
+  (:match-file "*.sh" "*.bash")
+  (:hook eglot-ensure))
+#+end_src
+
+** fish
+#+begin_src emacs-lisp
+(setup (:package fish-mode)
+  (:nixpkgs fish-lsp)
+  (:match-file "*.fish")
+  (:hook eglot-ensure))
+#+end_src
+
+** just
+#+begin_src emacs-lisp
+(setup (:package just-ts-mode)
+  (:nixpkgs just just-lsp))
+#+end_src
+
+* 補完
+** corfu
+#+begin_src emacs-lisp
+(setup (:package corfu)
+  (:opt corfu-cycle t
+        corfu-auto t
+        corfu-separator ?\s
+        corfu-scroll-margin 5)
+  (:after-init global-corfu-mode))
+
+(setup emacs
+  (:opt tab-always-indent 'complete
+        text-mode-ispell-word-completion nil
+        read-extended-command-predicate #'command-completion-default-include-p))
+#+end_src
+
+** vertico
+=vertico-resize= は既定 (=grow-only=) のままにする。=t= だと TTY で候補が減って
+ミニバッファが縮むとき、打った文字の次の全角文字が空白になる。
+
+#+begin_src emacs-lisp
+(setup (:package vertico)
+  (:opt vertico-scroll-margin 0
+        vertico-count 20
+        vertico-cycle t)
+  (:after-init vertico-mode))
+
+(setup savehist
+  (:after-init savehist-mode))
+
+(setup emacs
+  (:opt enable-recursive-minibuffers t
+        read-extended-command-predicate #'command-completion-default-include-p
+        minibuffer-prompt-properties '(read-only t cursor-intangible t face minibuffer-prompt))
+  (:with-hook minibuffer-setup-hook
+    (:hook cursor-intangible-mode)))
+#+end_src
+
+** consult
+#+begin_src emacs-lisp
+(setup (:package consult
+                 consult-ghq
+                 warashi-project-workspace)
+  (:opt consult-ghq-switch-project-function #'warashi-project-workspace-switch)
+  (:global-keymap "M-g M-g" #'consult-goto-line
+                  "M-g o" #'consult-outline
+                  "C-x b" #'consult-buffer
+                  "<remap> <project-switch-project>" #'consult-ghq-switch-project))
+#+end_src
+
+** orderless
+#+begin_src emacs-lisp
+(setup (:package orderless)
+  (setopt completion-styles '(orderless basic)
+          completion-category-overrides '((file (styles basic partial-completion)))))
+#+end_src
+
+** marginalia
+#+begin_src emacs-lisp
+(setup (:package marginalia)
+  (:after-init marginalia-mode))
+#+end_src
+
+* AI
+** agentel
+Claude を ACP v2 でつなぐのは、workflow の進捗が v2 でしか届かないため。
+
+#+begin_src emacs-lisp
+(setup (:package agentel)
+  (:global-keymap "C-c a" #'agentel-list)
+  (:opt agentel-command-prefix #'warashi-agentel-command-prefix
+        agentel-acp-v2-agents '(claude))
+  (:with-hook agentel-chat-mode-hook
+    (:hook agentel-focus-mode)
+    (:hook (lambda ()
+             (when default-input-method
+               (activate-input-method default-input-method))))))
+#+end_src
+
+*** 起動コマンド
+#+begin_src emacs-lisp
+;; マクロ展開は byte-compile 時に走るので、compile 時にも読ませる。
+(eval-when-compile (require 'warashi-agentel))
+(setup (:package warashi-agentel)
+  (:require warashi-agentel))
+
+(warashi-agentel-define-claude-variants
+ (haiku-medium  "haiku"  "medium")
+ (sonnet-medium "sonnet" "medium")
+ (opus-medium   "opus"   "medium")
+ (fable-medium  "fable"  "medium"))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup (:package warashi-chelly-handoff-session))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup (:package warashi-chelly-prepare))
+#+end_src
+
+** promptpane
+#+begin_src emacs-lisp
+(setup (:package warashi-promptpane)
+  (with-eval-after-load 'savehist
+    (add-to-list 'savehist-additional-variables 'warashi-promptpane-history)))
+
+(setup esh-mode
+  (:with-map eshell-mode-map
+    (:keymap "C-c q" #'warashi-promptpane-open)))
+#+end_src
+
+* 開発ツール
+** magit
+#+begin_src emacs-lisp
+(setup (:package magit
+                 transient)
+  (:global-keymap "C-c g" #'magit-status)
+  (:when-loaded
+    (magit-add-section-hook 'magit-status-sections-hook
+                            'magit-insert-modules
+                            'magit-insert-stashes
+                            'append)))
+#+end_src
+
+*** cherry-pick で fast-forward しない
+=--ff= を既定にしないのは、fast-forward するとagent が署名無しで作った commit が
+署名されないまま残るため。
+
+#+begin_src emacs-lisp
+;; oset はマクロで、byte-compile 時に eieio が無いと slot 名を変数として評価してしまう。
+(with-eval-after-load 'magit-sequence
+  (eieio-oset (get 'magit-cherry-pick 'transient--prefix) 'default-value nil))
+#+end_src
+
+*** 専用 clone との受け渡し
+#+begin_src emacs-lisp
+(setup (:package warashi-chelly-handoff)
+  (with-eval-after-load 'magit
+    (warashi-chelly-handoff-install)))
+#+end_src
+
+*** PR をレビューする専用 clone
+#+begin_src emacs-lisp
+(setup (:package warashi-chelly-pr-review)
+  (with-eval-after-load 'magit
+    (warashi-chelly-pr-review-install)))
+#+end_src
+
+*** 同じ repository の作業場所へ移る
+移った先で Magit ではなく eshell を開くのは、専用 clone は別ユーザーの所有で
+Magit では開けないため。
+
+#+begin_src emacs-lisp
+(setup (:package warashi-project-workspace)
+  (with-eval-after-load 'magit
+    (keymap-set magit-mode-map "&" #'warashi-project-workspace-eshell)
+    (transient-append-suffix 'magit-dispatch "!"
+      '("&" "Workspace eshell" warashi-project-workspace-eshell))))
+#+end_src
+
+** compile
+#+begin_src emacs-lisp
+(setup compile
+  (:opt compilation-scroll-output t))
+#+end_src
+
+** eshell
+#+begin_src emacs-lisp
+(setup eshell
+  (:global-keymap "C-c s" #'eshell))
+(setup (:package spectreshell)
+  (:after-init spectreshell-eshell-mode))
+#+end_src
+
+eshell で corfu-auto を切るのは、corfu-auto が候補を =while-no-input= の中で
+集めるので、fish の補完を待つ間の打鍵が消えることがあるため。 =corfu-mode= は
+有効になる時点の =corfu-auto= を見るので、 =global-corfu-mode= より前に走る
+mode hook で buffer-local に切る。
+
+#+begin_src emacs-lisp
+(setup eshell
+  (:with-mode eshell-mode
+    (:local-set corfu-auto nil)))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup (:package eshell-syntax-highlighting)
+  (:after-init eshell-syntax-highlighting-global-mode))
+#+end_src
+
+pcomplete のビルトインの =pcomplete/git= のような定義は使わない。git alias や
+=git-*= 拡張の引数を知らないなど fish より粗く、 =pcomplete/COMMAND= があると
+既定関数に降りてこないので、汎用の定義は無視して fish に落とす。
+
+#+begin_src emacs-lisp
+(setup (:package fish-completion)
+  (:nixpkgs fish)
+  ;; autoload されるのは fish-completion-mode だけで、globalized 版には cookie が
+  ;; ないため、明示的に require しないと after-init 時点で未ロードになる。
+  (:require fish-completion)
+  ;; bash へのフォールバックは有効にしない。compgen 由来の補完は fish のもの
+  ;; より粗く、bash-completion を別途入れないと結局ファイル名しか返らない。
+  (:opt fish-completion-fallback-on-bash-p nil)
+  ;; eshell でしか使わないが globalized 版を使う。fish-completion-mode は
+  ;; pcomplete-default-completion-function をグローバルに差し替えるので、
+  ;; eshell-mode-hook から直接呼ぶと初回セッションの module 初期化に負ける。
+  (:after-init global-fish-completion-mode)
+  (:when-loaded
+    (defun warashi-fish-completion--find-completion-function (orig command)
+      "fish が使える場所では汎用の `pcomplete/COMMAND' を無視する。
+`pcomplete/MAJOR-MODE/COMMAND' はそのまま返す。remote では
+`fish-completion-shell-complete' が旧関数に戻すので、ここも元の探索に戻す。"
+      (if (and fish-completion-mode
+               fish-completion-command
+               (not (file-remote-p default-directory)))
+          (let ((sym (intern-soft
+                      (concat "pcomplete/" (symbol-name major-mode) "/" command))))
+            (and sym (fboundp sym) sym))
+        (funcall orig command)))
+
+    (unless (advice-member-p #'warashi-fish-completion--find-completion-function
+                             #'pcomplete-find-completion-function)
+      (advice-add #'pcomplete-find-completion-function :around
+                  #'warashi-fish-completion--find-completion-function))))
+#+end_src
+
+fish-completion のままだと、corfu のポップアップが出ている間は打鍵のたびに
+fish が起動して入力が遅れ、その間は C-g でも抜けられない。
+
+#+begin_src emacs-lisp
+(setup (:package warashi-fish-completion)
+  (:require warashi-fish-completion)
+  (warashi-fish-completion-install-call)
+  (warashi-fish-completion-install-cache))
+#+end_src
+
+** tramp
+#+begin_src emacs-lisp
+(setup (:package tramp)
+  (:when-loaded
+    (add-to-list 'tramp-remote-path 'tramp-own-remote-path)))
+#+end_src
+
+** recentf
+#+begin_src emacs-lisp
+(setup recentf
+  (:opt recentf-max-saved-items 2000
+        recentf-auto-cleanup 'never
+        recentf-exclude '("/recentf" "COMMIT_EDITMSG" "/.?TAGS" "^/sudo:")
+        recentf-auto-save-timer (run-with-idle-timer 30 t 'recentf-save-list))
+  (:after-init recentf-mode))
+#+end_src
+
+** project.el
+#+begin_src emacs-lisp
+(setup project
+  (:opt project-switch-commands '((consult-fd "Find file" ?f)
+                                  (consult-project-buffer "Switch buffer" ?b)
+                                  (consult-ripgrep "Ripgrep" ?r)
+                                  (warashi-agentel-project-switch "Agent" ?a)
+                                  (warashi-agentel-project-switch-web "Agent (web)" ?w)
+                                  (magit-project-status "Magit status" ?g)
+                                  (project-eshell "Eshell" ?e)
+                                  (project-dired "Dired" ?d)
+                                  (project-compile "Compile" ?c))))
+#+end_src
+
+*** 作業場所ごとの project 名
+素の project 名を使わないのは、専用 clone では handoff 名だけになって別 repo の
+同名 handoff と buffer が衝突し、git-wit の worktree では ID 由来で作業を読み取れないため。
+
+#+begin_src emacs-lisp
+(setup (:package warashi-chelly-workspace
+                 warashi-git-wit)
+  (:require warashi-chelly-workspace
+            warashi-git-wit)
+  (warashi-chelly-workspace-install-project-name)
+  (warashi-git-wit-install-project-name))
+#+end_src
+
+* misc
+#+begin_src emacs-lisp
+(setup (:package ppp))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup treesit
+  (:opt treesit-font-lock-level 4))
+#+end_src
+
+#+begin_src emacs-lisp
+(setup emacs
+  (:opt indent-tabs-mode nil
+        frame-resize-pixelwise t)
+  ;; daemon 起動では `standard-display-table' が nil のことがあるため、いきなり
+  ;; `set-display-table-slot' を呼ばずに生成してから設定する。
+  (unless standard-display-table
+    (setq standard-display-table (make-display-table)))
+  ;; 文字リテラル ?│ は tangle 時の elisp パーサが読めず nix build が失敗するため、
+  ;; 文字列経由で渡す。
+  (set-display-table-slot standard-display-table 'vertical-border (string-to-char "│"))
+  (:after-init which-key-mode)
+  (:after-init load-theme 'modus-operandi))
+#+end_src
+
+* server
+#+begin_src emacs-lisp
+(setup server
+  (require 'server)
+  (unless (server-running-p)
+    (server-start)))
+#+end_src
+
+** attach 時の画面構成
+#+begin_src emacs-lisp
+(setup (:package warashi-attach-layout)
+  ;; quick-input の小さなフレームに、タブが 1 つなのにタブバーが出ないようにする。
+  (:opt tab-bar-show 1)
+  (:after-init tab-bar-mode 1)
+  (:after-init warashi-attach-layout-mode 1))
+#+end_src

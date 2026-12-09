@@ -1,0 +1,2 @@
+(warashi-early-init :fetcher github
+                    :repo "warashi-nix/base")

@@ -1,0 +1,23 @@
+{
+    "alacritty-theme": {
+        "cargoLock": null,
+        "date": "2026-11-24",
+        "extract": null,
+        "name": "alacritty-theme",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "alacritty",
+            "repo": "alacritty-theme",
+            "rev": "52d05307d64d988e16678f98f876b54592c2777f",
+            "sha256": "sha256-kUxcBbfzcLXFs8YQXBl39deJvhBSeweEBaOxjz/OHsA=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "52d05307d64d988e16678f98f876b54592c2777f"
+    }
+}

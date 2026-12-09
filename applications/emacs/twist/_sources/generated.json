@@ -1,0 +1,86 @@
+{
+    "epkgs": {
+        "cargoLock": null,
+        "date": "2026-11-30",
+        "extract": null,
+        "name": "epkgs",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "emacsmirror",
+            "repo": "epkgs",
+            "rev": "03db546f134d67cf30a6ae38244748bf056e2b0e",
+            "sha256": "sha256-6B5bEHqrQcRrUoJ3VN0DC9lvUyQu2/2aprKnyUVeIPo=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "03db546f134d67cf30a6ae38244748bf056e2b0e"
+    },
+    "gnu-elpa": {
+        "cargoLock": null,
+        "date": "2026-11-29",
+        "extract": null,
+        "name": "gnu-elpa",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "elpa-mirrors",
+            "repo": "elpa",
+            "rev": "62c288038be79caf02c2395a09cfc56c4faedeb5",
+            "sha256": "sha256-ndmG0KGq9ea3iuisaOZxhRHB7p02DA4nHE/kajJDZdE=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "62c288038be79caf02c2395a09cfc56c4faedeb5"
+    },
+    "melpa": {
+        "cargoLock": null,
+        "date": "2026-11-29",
+        "extract": null,
+        "name": "melpa",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "melpa",
+            "repo": "melpa",
+            "rev": "c27991f24bb53623817778c3ca6112053ddab874",
+            "sha256": "sha256-nynS3kfIWhbRvzYz8dOkDJzg+Mf77qpxFbkp2Eo9KYE=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "c27991f24bb53623817778c3ca6112053ddab874"
+    },
+    "nongnu-elpa": {
+        "cargoLock": null,
+        "date": "2026-11-29",
+        "extract": null,
+        "name": "nongnu-elpa",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "elpa-mirrors",
+            "repo": "nongnu",
+            "rev": "7b862357d8739c182349f589767d99cb0eeb3784",
+            "sha256": "sha256-FjAGgXpuJ7o/xMEsPXkelpnxpg65wosd0+SbtpXL+wg=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "7b862357d8739c182349f589767d99cb0eeb3784"
+    }
+}

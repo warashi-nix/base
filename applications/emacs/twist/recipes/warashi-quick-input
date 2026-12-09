@@ -1,0 +1,2 @@
+(warashi-quick-input :fetcher github
+                     :repo "warashi-nix/base")

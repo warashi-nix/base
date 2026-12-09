@@ -1,0 +1,3 @@
+[vim]
+src.git = "https://github.com/vim/vim.git"
+fetch.github = "vim/vim"

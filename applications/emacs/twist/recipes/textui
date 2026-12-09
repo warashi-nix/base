@@ -1,0 +1,2 @@
+(textui :fetcher github
+        :repo "yibie/textui")

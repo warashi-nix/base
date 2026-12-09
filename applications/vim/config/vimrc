@@ -1,0 +1,55 @@
+vim9script
+
+language message C
+set nocompatible
+
+set runtimepath^=@merged_plugins@
+
+set clipboard=unnamed,unnamedplus
+
+filetype indent on
+set autoindent
+
+set autoread
+set showcmd
+set number
+set numberwidth=6
+set smartindent
+set visualbell
+set showmatch
+set laststatus=2
+
+set expandtab
+set tabstop=2
+set shiftwidth=2
+
+set ignorecase
+set smartcase
+set incsearch
+set wrapscan
+set hlsearch
+
+set undofile
+const undo_dir = expand('~/.cache/vim/undo')
+exec $'set undodir={undo_dir}'
+if !isdirectory(undo_dir)
+    mkdir(undo_dir, 'p', 0o700)
+endif
+
+set timeout
+set ttimeout
+set timeoutlen=100
+set ttimeoutlen=100
+
+set updatetime=300
+
+set termguicolors
+colorscheme modus
+syntax enable
+
+&t_SI = "\e[5 q"
+&t_SR = "\e[3 q"
+&t_EI = "\e[2 q"
+
+set autocomplete
+set complete=.,w,b,u,t,i,o,F

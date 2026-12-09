@@ -1,0 +1,15 @@
+{
+  "nodes": {
+    "root": {
+      "inputs": {
+        "emacs-spectreshell": [],
+        "nixpkgs": [],
+        "org-babel": [],
+        "sekken": [],
+        "twist": []
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

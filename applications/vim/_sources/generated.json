@@ -1,0 +1,23 @@
+{
+    "vim": {
+        "cargoLock": null,
+        "date": "2026-12-03",
+        "extract": null,
+        "name": "vim",
+        "passthru": null,
+        "pinned": false,
+        "src": {
+            "deepClone": false,
+            "fetchSubmodules": false,
+            "leaveDotGit": false,
+            "name": null,
+            "owner": "vim",
+            "repo": "vim",
+            "rev": "76a14c7ff044eb83936a7477015e9e4ef76d723f",
+            "sha256": "sha256-9+EgoaQ5ZuzdzoSHI/Xb927/rRQIQwdWWV4mzK2ATrk=",
+            "sparseCheckout": [],
+            "type": "github"
+        },
+        "version": "76a14c7ff044eb83936a7477015e9e4ef76d723f"
+    }
+}

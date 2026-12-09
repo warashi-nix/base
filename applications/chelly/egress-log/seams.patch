@@ -1,0 +1,90 @@
+diff --git a/pkg/services/dns/dns.go b/pkg/services/dns/dns.go
+index aeeb976..13f48e0 100644
+--- a/pkg/services/dns/dns.go
++++ b/pkg/services/dns/dns.go
+@@ -11,6 +11,7 @@ import (
+ 	"sync"
+ 
+ 	"github.com/containers/gvisor-tap-vsock/pkg/apilog"
++	"github.com/containers/gvisor-tap-vsock/pkg/services/egresslog"
+ 	"github.com/containers/gvisor-tap-vsock/pkg/types"
+ 	"github.com/miekg/dns"
+ 	log "github.com/sirupsen/logrus"
+@@ -43,6 +44,7 @@ func (h *dnsHandler) handle(w dns.ResponseWriter, r *dns.Msg, responseMessageSiz
+ 	m.SetReply(r)
+ 	m.RecursionAvailable = true
+ 	h.addAnswers(m)
++	egresslog.DNS(r.Question, m.Answer)
+ 	edns0 := r.IsEdns0()
+ 	if edns0 != nil {
+ 		responseMessageSize = int(edns0.UDPSize())
+diff --git a/pkg/services/forwarder/icmp.go b/pkg/services/forwarder/icmp.go
+index fbf52f1..9a88a73 100644
+--- a/pkg/services/forwarder/icmp.go
++++ b/pkg/services/forwarder/icmp.go
+@@ -1,8 +1,10 @@
+ package forwarder
+ 
+ import (
++	"net"
+ 	"sync"
+ 
++	"github.com/containers/gvisor-tap-vsock/pkg/services/egresslog"
+ 	log "github.com/sirupsen/logrus"
+ 	"gvisor.dev/gvisor/pkg/tcpip"
+ 	"gvisor.dev/gvisor/pkg/tcpip/header"
+@@ -50,6 +52,8 @@ func ICMP(s *stack.Stack, nat map[tcpip.Address]tcpip.Address, natLock *sync.Mut
+ 			return
+ 		}
+ 
++		egresslog.ICMP(net.IP(localAddress.AsSlice()))
++
+ 		// This is a PING request - forward it using unprivileged ICMP sockets
+ 		go handlePingRequest(s, r, localAddress, icmpHeader, pkt)
+ 	})
+diff --git a/pkg/services/forwarder/tcp.go b/pkg/services/forwarder/tcp.go
+index 6a1f548..57722a4 100644
+--- a/pkg/services/forwarder/tcp.go
++++ b/pkg/services/forwarder/tcp.go
+@@ -7,6 +7,7 @@ import (
+ 	"sync"
+ 	"time"
+ 
++	"github.com/containers/gvisor-tap-vsock/pkg/services/egresslog"
+ 	"github.com/inetaf/tcpproxy"
+ 	log "github.com/sirupsen/logrus"
+ 	"gvisor.dev/gvisor/pkg/tcpip"
+@@ -68,7 +69,7 @@ func TCP(s *stack.Stack, nat map[tcpip.Address]tcpip.Address, natLock *sync.Mute
+ 				return outbound, nil
+ 			},
+ 		}
+-		remote.HandleConn(gonet.NewTCPConn(&wq, ep))
++		remote.HandleConn(egresslog.TCP(gonet.NewTCPConn(&wq, ep), outbound.RemoteAddr()))
+ 	})
+ }
+ 
+diff --git a/pkg/services/forwarder/udp.go b/pkg/services/forwarder/udp.go
+index 1269449..f3355d8 100644
+--- a/pkg/services/forwarder/udp.go
++++ b/pkg/services/forwarder/udp.go
+@@ -5,6 +5,7 @@ import (
+ 	"strconv"
+ 	"sync"
+ 
++	"github.com/containers/gvisor-tap-vsock/pkg/services/egresslog"
+ 	log "github.com/sirupsen/logrus"
+ 	"gvisor.dev/gvisor/pkg/tcpip"
+ 	"gvisor.dev/gvisor/pkg/tcpip/adapters/gonet"
+@@ -41,7 +42,11 @@ func UDP(s *stack.Stack, nat map[tcpip.Address]tcpip.Address, natLock *sync.Mute
+ 		}
+ 
+ 		p, _ := NewUDPProxy(&autoStoppingListener{underlying: gonet.NewUDPConn(&wq, ep)}, func(_ net.Addr) (net.Conn, error) {
+-			return net.Dial("udp", net.JoinHostPort(localAddress.String(), strconv.Itoa(int(r.ID().LocalPort))))
++			outbound, err := net.Dial("udp", net.JoinHostPort(localAddress.String(), strconv.Itoa(int(r.ID().LocalPort))))
++			if err != nil {
++				return nil, err
++			}
++			return egresslog.UDP(outbound), nil
+ 		})
+ 		go func() {
+ 			p.Run()

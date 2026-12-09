@@ -1,0 +1,3 @@
+[vim-nix]
+src.git = "https://github.com/LnL7/vim-nix.git"
+fetch.github = "LnL7/vim-nix"

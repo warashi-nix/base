@@ -1,0 +1,10 @@
+{
+  "permissions": {
+    "deny": []
+  },
+  "disableClaudeAiConnectors": true,
+  "enableArtifact": false,
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  }
+}

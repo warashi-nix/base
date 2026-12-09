@@ -1,0 +1,2 @@
+(warashi-git-wit :fetcher github
+                 :repo "warashi-nix/base")

@@ -1,0 +1,77 @@
+#+title: early-init.org
+#+description: Warashi's Emacs config
+#+author: Warashi
+ 
+* Header
+#+begin_src emacs-lisp 
+;;; early-init.el ---  -*- lexical-binding: t -*-
+;;; Code:  
+#+end_src
+
+* Decrease GC
+#+begin_src emacs-lisp
+(setopt gc-cons-threshold (* 1024 1024 1024))
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (setopt gc-cons-threshold (* 16 1024 1024))))
+#+end_src
+
+* profiler
+#+begin_src emacs-lisp :tangle no
+(require 'profiler)
+(profiler-start 'cpu)
+(add-hook 'emacs-startup-hook
+          (lambda ()
+            (message "Emacs initialized in %.3f sec with %d garbage collection(s)"
+                     (float-time (time-subtract after-init-time before-init-time))
+                     gcs-done)
+            (profiler-report)
+            (profiler-stop)))
+#+end_src
+
+* Toolbar/Menubar
+#+begin_src emacs-lisp
+(menu-bar-mode -1)
+;; daemon の ns は最初の GUI フレームを作る時に初期化され、そこで menu-bar-mode が
+;; 有効に戻る。以後の TTY フレーム (quick-input) にもメニューバーが出るため、
+;; フレームを作るたびに掛け直す。
+(add-hook 'after-make-frame-functions (lambda (_frame) (menu-bar-mode -1)))
+(when (fboundp #'tool-bar-mode)
+  (tool-bar-mode -1))
+(when (fboundp #'scroll-bar-mode)
+  (scroll-bar-mode -1))
+#+end_src
+
+* inhibit
+#+begin_src emacs-lisp
+(setopt inhibit-splash-screen t
+  	inhibit-startup-buffer-menu t
+  	inhibit-startup-message t
+  	inhibit-startup-screen t
+  	inhibit-x-resources t)
+#+end_src
+
+* minibuffer
+#+begin_src emacs-lisp
+(setopt enable-recursive-minibuffers t
+        echo-keystrokes 0.1)
+#+end_src
+
+* Suppress auto package loading
+#+begin_src emacs-lisp
+(setopt package-enable-at-startup nil)
+(setopt package-quickstart nil)
+#+end_src
+
+* default-frame-alist
+#+begin_src emacs-lisp
+(add-to-list 'default-frame-alist '(font . "PlemolJP Console NF-18"))
+#+end_src
+
+* Footer
+#+begin_src emacs-lisp
+(provide 'early-init)
+
+;; End:
+;;; early-init.el ends here
+#+end_src
