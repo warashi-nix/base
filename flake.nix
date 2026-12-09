@@ -204,7 +204,7 @@
               chelly-egress-log-config = pkgs.callPackage ./applications/chelly/egress-log-config-test.nix (
                 removeAttrs chellyTestArgs [ "linuxPkgs" ]
               );
-              git-check-new-ignored =pkgs.callPackage ./applications/git/handoff/package.nix { };
+              git-check-new-ignored = pkgs.callPackage ./applications/git/handoff/package.nix { };
               brainium-handoff-pending = pkgs.callPackage ./applications/brainium-handoff/package.nix { };
               require-signed-push = pkgs.callPackage ./applications/git/signed-push/package.nix { };
               slack-notify = pkgs.callPackage ./applications/slack-notify/package.nix { };
