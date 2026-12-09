@@ -4,13 +4,13 @@ let
 in
 {
   config = lib.mkMerge [
-    {
+    { warashi.git.handoffWorkspaces = chelly.workspaces; }
+    (lib.mkIf claude.enable {
       warashi.chelly = {
         claudeBundle = claude.bundle;
         claudeExtraSettings = if claude.extraSettingsSources != [ ] then claude.extraSettings else null;
       };
-      warashi.git.handoffWorkspaces = chelly.workspaces;
-    }
+    })
     (lib.mkIf (brainium.repository != null) {
       warashi.chelly = {
         handoffRepos.${brainium.repository} = "brainium";

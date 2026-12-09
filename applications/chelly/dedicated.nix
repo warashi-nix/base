@@ -15,16 +15,18 @@ let
   agentClaudeSettings = "${agentConfigPath}/claude/settings.json";
   agentClaudeBase = "${agentConfigPath}/claude/settings.base.json";
   agentClaudeExtra = "${agentConfigPath}/claude/settings.extra.json";
-  agentConfig = pkgs.linkFarm "chelly-agent-config" [
-    {
+  agentConfig = pkgs.linkFarm "chelly-agent-config" (
+    optional (cfg.claudeBundle != null) {
       name = "claude";
       path = cfg.claudeBundle;
     }
-    {
-      name = "managed-settings/web.json";
-      path = ./profile/managed-settings-web.json;
-    }
-  ];
+    ++ [
+      {
+        name = "managed-settings/web.json";
+        path = ./profile/managed-settings-web.json;
+      }
+    ]
+  );
   handoffSources = mapAttrs (ghq: id: "${cfg.workspaces}/${ghq}/${id}") cfg.handoffRepos;
   mkHandoffSources = "${pkgs.coreutils}/bin/mkdir -p -- ${
     escapeShellArgs ([ cfg.workspaces ] ++ attrValues handoffSources)
@@ -72,7 +74,8 @@ in
 {
   options.warashi.chelly = {
     claudeBundle = mkOption {
-      type = types.package;
+      type = types.nullOr types.package;
+      default = null;
       description = "Claude Code configuration directory given to the agent.";
     };
     claudeExtraSettings = mkOption {
