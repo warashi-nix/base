@@ -23,22 +23,7 @@ let
       };
     };
 
-  agentBundleStub =
-    { lib, pkgs, ... }:
-    {
-      options.warashi.claude.bundle = lib.mkOption {
-        type = lib.types.package;
-        default = pkgs.emptyDirectory;
-      };
-      options.warashi.claude.extraSettingsSources = lib.mkOption {
-        type = lib.types.listOf lib.types.attrs;
-        default = [ ];
-      };
-      options.warashi.claude.extraSettings = lib.mkOption {
-        type = lib.types.package;
-        default = pkgs.writeShellScriptBin "claude-extra-settings" "echo '{}'";
-      };
-    };
+  agentBundle = { pkgs, ... }: { warashi.chelly.claudeBundle = pkgs.emptyDirectory; };
 in
 {
   pkgs,
@@ -52,8 +37,7 @@ in
   };
   modules = [
     sopsSecretsStub
-    agentBundleStub
-    ../brainium
+    agentBundle
     ./default.nix
     hostHomeModule
     {

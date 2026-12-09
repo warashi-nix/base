@@ -23,7 +23,12 @@ let
       args
       // {
         extraModules = (args.extraModules or [ ]) ++ [
-          { warashi.brainium.repository = "github.com/example/notes"; }
+          {
+            warashi.chelly = {
+              handoffRepos."github.com/example/notes" = "brainium";
+              handoffSessionRepo = "github.com/example/notes";
+            };
+          }
         ];
       }
     );
@@ -40,7 +45,9 @@ let
     pkgs = darwinPkgs;
     hostHomeModule = ./test-mac-host.nix;
     extraModules = [
-      { warashi.claude.extraSettingsSources = [ { path = "/managed-settings.json"; } ]; }
+      {
+        warashi.chelly.claudeExtraSettings = darwinPkgs.writeShellScriptBin "claude-extra-settings" "echo '{}'";
+      }
     ];
   };
   linuxChellyHome = chellyHomeConfig {
@@ -111,7 +118,7 @@ let
           settings = "${home.homeDirectory}/.local/share/chelly/agent-config/claude/settings.json";
         in
         {
-          runsScript = lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe warashi.claude.extraSettings)) data;
+          runsScript = lib.hasInfix (builtins.unsafeDiscardStringContext (lib.getExe warashi.chelly.claudeExtraSettings)) data;
           restricts = lib.hasInfix "install -m 0600 /dev/null ${settings}" data;
           withoutSources = lib.hasInfix "claude-extra-settings" darwinChellyHome.home.activation.chelly-agent-config.data;
         };
