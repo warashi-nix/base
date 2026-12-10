@@ -1456,11 +1456,11 @@
     "with-editor": {
       "flake": false,
       "locked": {
-        "lastModified": 1796051400,
-        "narHash": "sha256-McDc5SZ8ujfoqavQenTh+a2aNmn/ropseRl8otDU8TA=",
+        "lastModified": 1796851468,
+        "narHash": "sha256-vNum6v7iTegFSmzX9IGrHy2YLdnEbCMdtGm4V4UiKrQ=",
         "owner": "magit",
         "repo": "with-editor",
-        "rev": "af3162ee9a996f415db10bf2ce8f79a1cd42f022",
+        "rev": "160c8cfe18caf162b766ce178259dc99609a567c",
         "type": "github"
       },
       "original": {
