@@ -54,6 +54,20 @@ let
     pkgs = linuxPkgs;
     hostHomeModule = { };
   };
+  darwinBareHome = chellyHomeConfig {
+    pkgs = darwinPkgs;
+    hostHomeModule = { };
+  };
+  hasChelly = home: {
+    package = installsPackage "chelly" home || installsPackage "chelly-wrapper" home;
+    podman = installsPodman home;
+    config = home.xdg.configFile ? "chelly/config.toml";
+  };
+  noChelly = {
+    package = false;
+    podman = false;
+    config = false;
+  };
   vmUri = "ssh://warashi@192.0.2.2/run/user/1000/podman/podman.sock";
   vmIdentity = "/home/warashi/.ssh/chelly-vm";
   linuxRemoteChellyHome = chellyHomeConfig {
@@ -80,17 +94,15 @@ let
       expr = installsPodman darwinChellyHome;
       expected = true;
     };
-    # Linux では chelly VM を持つホストだけが chelly を有効にする。
-    test-linux-home-has-no-chelly-by-default = {
+    # uid・gid のようにホストが渡す値が無いと動かないので、渡すホストだけが有効にする。
+    test-home-has-no-chelly-by-default = {
       expr = {
-        package = installsPackage "chelly" linuxChellyHome;
-        podman = installsPodman linuxChellyHome;
-        config = linuxChellyHome.xdg.configFile ? "chelly/config.toml";
+        darwin = hasChelly darwinBareHome;
+        linux = hasChelly linuxChellyHome;
       };
       expected = {
-        package = false;
-        podman = false;
-        config = false;
+        darwin = noChelly;
+        linux = noChelly;
       };
     };
     test-mac-dedicated-merges-downstream-handoff-repos = {

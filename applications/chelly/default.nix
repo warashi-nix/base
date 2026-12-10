@@ -35,8 +35,8 @@ in
   options.warashi.chelly = {
     enable = mkOption {
       type = types.bool;
-      description = "Enable Chelly options. Linux hosts also need warashi.chelly-vm.";
-      default = pkgs.stdenv.hostPlatform.isDarwin;
+      description = "Enable Chelly options. Requires uid and gid; Linux hosts also need warashi.chelly-vm.";
+      default = false;
     };
     package = mkOption {
       type = types.package;
