@@ -794,11 +794,11 @@
     "magit-section": {
       "flake": false,
       "locked": {
-        "lastModified": 1796051393,
-        "narHash": "sha256-D0ulBVwTHZREThVGENd73hJCUK/cRljv2/CkhJtBGgs=",
+        "lastModified": 1796721907,
+        "narHash": "sha256-W3ZG0fYdBg4zbpihVwa50euPO7opPvfhj6tLFo+dJSQ=",
         "owner": "magit",
         "repo": "magit",
-        "rev": "9829b14d4c138cdf5f804a9fccdc329994cdd37e",
+        "rev": "f9c65385873925ce2b626b994af972c90c27caaa",
         "type": "github"
       },
       "original": {
