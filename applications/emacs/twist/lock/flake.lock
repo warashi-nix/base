@@ -19,11 +19,11 @@
     "age": {
       "flake": false,
       "locked": {
-        "lastModified": 1796848721,
-        "narHash": "sha256-iphG53BnsMWltPX0e127RgUsw8xx4KPzmkdCYCN7QOw=",
+        "lastModified": 1796919710,
+        "narHash": "sha256-3q++lurHhfScxsgc7RJNaTtGk4cj08t+c7h6hogg28Q=",
         "owner": "anticomputer",
         "repo": "age.el",
-        "rev": "9cb64912d0f62cc4ba85e6b2d394808a53cf88c7",
+        "rev": "164f64bb4de9b9481a76bcfaf726b2176066e81a",
         "type": "github"
       },
       "original": {
