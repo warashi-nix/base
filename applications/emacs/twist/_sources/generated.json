@@ -64,7 +64,7 @@
     },
     "nongnu-elpa": {
         "cargoLock": null,
-        "date": "2026-11-29",
+        "date": "2026-12-06",
         "extract": null,
         "name": "nongnu-elpa",
         "passthru": null,
@@ -76,11 +76,11 @@
             "name": null,
             "owner": "elpa-mirrors",
             "repo": "nongnu",
-            "rev": "7b862357d8739c182349f589767d99cb0eeb3784",
-            "sha256": "sha256-FjAGgXpuJ7o/xMEsPXkelpnxpg65wosd0+SbtpXL+wg=",
+            "rev": "ef1c3678c780ec10b97bdbd3c51a0b39c95888b3",
+            "sha256": "sha256-ycLT9Bi0rL108bP26gMyA2iCnW4lsd20WaC+KRKlhm4=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "7b862357d8739c182349f589767d99cb0eeb3784"
+        "version": "ef1c3678c780ec10b97bdbd3c51a0b39c95888b3"
     }
 }
