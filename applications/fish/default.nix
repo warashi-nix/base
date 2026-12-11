@@ -33,13 +33,6 @@ in
           source "$HOME/.config/op/plugins.sh"
         end
 
-        if test -S "$SSH_AUTH_SOCK" && not test "$SSH_AUTH_SOCK" = "$HOME/.ssh/ssh_auth_sock"
-          ln -sf "$SSH_AUTH_SOCK" "$HOME/.ssh/ssh_auth_sock"
-        end
-        if test -S "$HOME/.ssh/ssh_auth_sock"
-          set -x SSH_AUTH_SOCK "$HOME/.ssh/ssh_auth_sock"
-        end
-
         # event hander は autoload で読み込めないため、ここで定義する
         function osc7_send_pwd --on-event fish_prompt
           printf "\e]7;file://%s%s\e\\\\" (hostname) "$PWD"
