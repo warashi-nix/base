@@ -113,11 +113,14 @@ runCommand "rex-config-check"
       rex do ${./action-harness.lua} init="$HOME/.config/rex/init.lua" action="$1" block="''${2:-}" --json
     }
     run_action rn | jq -e '
-      length == 1 and .[0].focus and
-      .[0].layout.block.options == {initial_input: " rn; exit\n"}' >/dev/null
+      length == 1 and .[0].method == "new_layer" and .[0].args.focus and
+      .[0].args.layout.block.options == {initial_input: " rn; exit 0\n"}' >/dev/null
+    # floating だと直前に見ていた block が隠れるので、元の block の下を 1 割だけ割く。
     run_action promptpane block:origin | jq -e '
-      length == 1 and .[0].focus and
-      .[0].layout.block.options == {initial_input: " rex-promptpane block:origin; exit\n"}' >/dev/null
+      length == 1 and .[0].method == "new_split" and
+      (.[0].args | .anchor_id == "block:origin" and .direction == "vertical" and
+        .side == "after" and .ratio == 0.9 and .focus) and
+      .[0].args.layout.block.options == {initial_input: " rex-promptpane block:origin; exit\n"}' >/dev/null
 
     # 空のまま閉じたら何も送らず、書いたら貼り付けてから Enter を送る。
     received="$TMPDIR/received"
