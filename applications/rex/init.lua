@@ -30,7 +30,6 @@ rex.action({
       anchor_id = ctx.block_id,
       direction = "vertical",
       side = "after",
-      ratio = 0.9,
       focus = true,
       layout = shell("rex-promptpane " .. ctx.block_id .. "; exit"),
     })
