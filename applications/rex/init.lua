@@ -1,5 +1,5 @@
--- command で起動しないのは、Rex が command を login shell を通さず最小の PATH で exec し、
--- nix の profile のコマンドも fish の関数も見えないため。先頭の空白で fish の履歴に残さない。
+-- command で起動しないのは、command には login shell の対話用の設定が効かず、fish の関数の
+-- rn が見えないため。先頭の空白で fish の履歴に残さない。
 local function float(bounds, input)
   rex.session.new_layer({
     bounds = bounds,
