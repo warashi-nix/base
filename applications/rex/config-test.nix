@@ -1,6 +1,9 @@
 {
   lib,
   runCommand,
+  coreutils,
+  writeShellScript,
+  writeShellScriptBin,
   jq,
   stdenv,
   linuxPkgs,
@@ -26,6 +29,23 @@ let
     }).config;
   initLua = home.xdg.configFile."rex/init.lua".source;
   rex = inputs.rex.packages.${stdenv.hostPlatform.system}.rex;
+  promptpane = lib.findFirst (
+    package: lib.getName package == "rex-promptpane"
+  ) (throw "rex-promptpane is not installed") home.home.packages;
+  # 送られた bytes をそのまま残す。Claude Code と同じく bracketed paste を有効にする。
+  reader = writeShellScript "reader" ''
+    ${coreutils}/bin/stty raw -echo
+    printf '\033[?2004h'
+    ${coreutils}/bin/touch "$1.ready"
+    exec ${coreutils}/bin/cat >"$1"
+  '';
+  editor =
+    text:
+    writeShellScriptBin "emacsclient" ''
+      test "$1" = -t
+      case "$2" in *.quick-input) ;; *) exit 1 ;; esac
+      printf %s ${lib.escapeShellArg text} >"$2"
+    '';
 in
 runCommand "rex-config-check"
   {
@@ -49,6 +69,7 @@ runCommand "rex-config-check"
     }
     test "$(binding cmd+e)" = pane.view_activity
     test "$(binding cmd+o)" = rn
+    test "$(binding cmd+i)" = promptpane
 
     run_action() {
       rex do ${./action-harness.lua} init="$HOME/.config/rex/init.lua" action="$1" block="''${2:-}" --json
@@ -56,6 +77,20 @@ runCommand "rex-config-check"
     run_action rn | jq -e '
       length == 1 and .[0].focus and
       .[0].layout.block.options == {initial_input: " rn; exit\n"}' >/dev/null
+    run_action promptpane block:origin | jq -e '
+      length == 1 and .[0].focus and
+      .[0].layout.block.options == {initial_input: " rex-promptpane block:origin; exit\n"}' >/dev/null
+
+    # 空のまま閉じたら何も送らず、書いたら貼り付けてから Enter を送る。
+    received="$TMPDIR/received"
+    session=$(rex new origin --shell=none -- ${reader} "$received")
+    block=$(rex do -s "$session" -e 'return rex.session.list_blocks{}' --json | jq -r '.blocks[0].block_id')
+    for _ in $(seq 50); do test -e "$received.ready" && break; sleep 0.1; done
+    PATH="${editor ""}/bin:$PATH" ${lib.getExe promptpane} "$block"
+    PATH="${editor "line one\nline \"two\""}/bin:$PATH" ${lib.getExe promptpane} "$block"
+    expected=$(printf '\033[200~line one\nline "two"\033[201~\r')
+    for _ in $(seq 50); do test "$(cat "$received")" = "$expected" && break; sleep 0.1; done
+    test "$(cat "$received")" = "$expected"
 
     mkdir "$out"
   ''

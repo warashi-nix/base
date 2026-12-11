@@ -1,0 +1,34 @@
+{
+  coreutils,
+  jq,
+  writeShellApplication,
+}:
+# emacsclient と rex は呼び出し元の login shell の PATH から取る。Mac の rex は Rex.app が持つ。
+writeShellApplication {
+  name = "rex-promptpane";
+  runtimeInputs = [
+    coreutils
+    jq
+  ];
+  text = ''
+    block="$1"
+    # 拡張子で warashi-quick-input-mode にし、C-c C-c で送り C-c C-k で捨てる。
+    file=$(mktemp --suffix=.quick-input)
+    trap 'rm -f "$file"' EXIT
+    emacsclient -t "$file"
+    if [ -s "$file" ]; then
+      # rex send は打鍵として書くので、改行で途中送信される。貼り付けの event なら
+      # 相手が bracketed paste を有効にしていればそれで包まれる。
+      jq -n --rawfile text "$file" '{$text}' |
+        rex "do" -b "$block" --args - -e '
+          local ok, err = rex.call("block.event", {
+            session_id = rex.session_id,
+            block_id = rex.block_id,
+            event = { type = "paste", payload = { text = rex.args.text } },
+          })
+          if not ok then error(err) end
+        '
+      rex send-key -b "$block" enter
+    fi
+  '';
+}
