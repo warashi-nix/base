@@ -127,8 +127,8 @@ in
       ];
       settings.additional_mounts = [
         # keep-sorted start
-        # bundle は CHELLY_AGENT_CONFIG と同じ path で見せる。NixOS 版は /nix の mount 越しに
-        # store path が届くが、Mac では実体を bind mount しないと entrypoint が黙って何も写さない。
+        # bundle は CHELLY_AGENT_CONFIG と同じ path で見せる。実体を bind mount しないと
+        # entrypoint が黙って何も写さない。
         "${agentConfigPath}:${agentConfigPath}:ro"
         "claude-state:/home/warashi/.claude"
         # keep-sorted end

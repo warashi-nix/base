@@ -104,7 +104,7 @@ EOF
 
 	(
 		cd "${case_dir}"
-		CHELLY_NIX_BIN="${case_dir}/bin" HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" \
+		HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" \
 			"${entrypoint}" "$@"
 	) >"${case_dir}/stdout" 2>"${case_dir}/stderr"
 	expect_output "${case_dir}/stdout" "${expected_stdout}"
@@ -157,7 +157,7 @@ EOF
 
 	(
 		cd "${case_dir}/flake"
-		CHELLY_NIX_BIN="${case_dir}/bin" HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" \
+		HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" \
 			"${entrypoint}" agent "one two" 'three*'
 	) >"${case_dir}/stdout" 2>"${case_dir}/stderr"
 	# 実 nix の失敗理由は stderr にしか出ないので、stdout の不一致時に併せて示す。
@@ -244,7 +244,7 @@ run_config_entrypoint() {
 	(
 		cd "${case_dir}"
 		CHELLY_AGENT_CONFIG="${config_env}" CLAUDE_CONFIG_DIR="${case_dir}/home/.claude" \
-			CHELLY_NIX_BIN="${case_dir}/bin" HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" \
+			HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" \
 			"${entrypoint}" agent one
 	) >"${case_dir}/stdout" 2>"${case_dir}/stderr"
 	expect_output "${case_dir}/stdout" "ACP response <one>"
@@ -296,7 +296,7 @@ AGENT
 	chmod +x "${case_dir}/bin/agent" "${case_dir}/bin/nix"
 	(
 		cd "${case_dir}/cwd"
-		CHELLY_PREPARE_CACHE="${case_dir}/cache" CHELLY_NIX_BIN="${case_dir}/bin" HOME="${case_dir}/home" \
+		CHELLY_PREPARE_CACHE="${case_dir}/cache" HOME="${case_dir}/home" \
 			PATH="${case_dir}/bin:${PATH}" "${entrypoint}" agent
 	) >"${case_dir}/stdout" 2>"${case_dir}/stderr"
 	expected_stdout=$(printf '%s' "${expected_stdout}" | sed "s|@CACHE@|${case_dir}/cache|g")

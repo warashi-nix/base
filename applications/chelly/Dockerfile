@@ -119,7 +119,7 @@ RUN set -eu; \
         --exclude=CHANGELOG.md --exclude=LICENSE --exclude=README.md; \
     rm -f "/tmp/${archive}" /tmp/node_checksums.txt
 
-# /nix は実行時に named volume かホストの store で覆われ、イメージ側の /nix は見えない。
+# /nix は実行時に named volume で覆われ、イメージ側の /nix は見えない。
 # nix profile に入れてもイメージ再ビルド時に volume 側と食い違うため、npm で
 # /usr/local 配下に入れる。
 ARG CLAUDE_AGENT_ACP_VERSION="latest"
@@ -399,28 +399,20 @@ EOF
 COPY --chown=warashi --chmod=0755 <<'EOF' /home/warashi/.local/bin/chelly-entrypoint
 #!/bin/sh
 
-# ホストの store を共有しているときは、ホストと同じ版の nix が store path で渡される。
-# イメージ側には nix が無く、~/.nix-profile も無いので、ここで PATH に足す。
-if [ -n "${CHELLY_NIX_BIN:-}" ]; then
-  PATH="${CHELLY_NIX_BIN}:${PATH}"
-  export PATH
-fi
-
 # 専用環境の volume に、ホストと同じ Claude の設定を写す。失敗は nix の
 # インストールと同じく起動を止める。設定が無いまま agent が動くと本人の指示が効かない。
 if [ -n "${CHELLY_AGENT_CONFIG:-}" ]; then
   "$(dirname "$0")/chelly-apply-agent-config" "${CHELLY_AGENT_CONFIG}" || exit 1
 fi
 
-# volume モードでは nix の profile 実体は home 側にあってコンテナごとに消えるため、
+# nix の profile 実体は home 側にあってコンテナごとに消えるため、
 # インストーラは実質毎回走る。store は /nix の named volume に残っているので、追加されるのは差分だけ。
 # flock で直列化しているのは、volume を共有する複数コンテナが同時に起動したときに
 # 同じ store へ並行に書き込ませないため。判定をロックの外に出すと、待たされた側が
 # 古い判定結果のまま走ってしまうので、判定ごとロック内に入れている。
 # 出力を溜めて失敗時だけ stderr へ流すのは、成功時に進捗表示で画面を汚さず、かつ
 # stdout でプロトコルを話す ACP エージェントへ何も漏らさないため。
-# ロックの外にも判定があるのは、/nix が read-only でロックファイル自体を作れない
-# 場合 (ホストの store を共有しているとき) に flock で落ちないようにするため。
+# ロックの外にも判定があるのは、nix が既に PATH にあるときに /nix へロックファイルを作らないため。
 if ! command -v nix >/dev/null 2>&1; then
   if ! chelly_nix_install_log="$(flock /nix/.chelly-install.lock sh -c '
       nix --version >/dev/null 2>&1 ||
