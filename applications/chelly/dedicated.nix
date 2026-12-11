@@ -137,7 +137,6 @@ in
       runtime_options.podman.run = [
         "--env=CHELLY_AGENT_CONFIG=${agentConfigPath}"
         "--env=CLAUDE_CONFIG_DIR=/home/warashi/.claude"
-        "--env=IS_DEMO=1"
       ]
       ++ sessionMessaging.runArgs;
       settings.init = sessionMessaging.settings.init;
