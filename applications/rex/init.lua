@@ -36,10 +36,14 @@ rex.action({
   end,
 })
 
--- rex forward ssh-agent は session ごとに前面で動き続ける。rex.exec.start で裏に回さず手元の server の
--- 1 session に window として束ねるのは、その session を閉じれば全部止められるようにするため。
--- --agent を渡さないのは、block の SSH_AUTH_SOCK を Rex が手元の server の SSH_AUTH_SOCK へ繋ぐため。
--- GUI から起動した server の PATH に rex があるとは限らないので、Rex が block に渡す REX_BIN_DIR を使う。
+-- rex forward ssh-agent は session ごとに前面で動き続ける。rex.exec.start で裏に回さず Mac の local
+-- server の 1 session に束ねるのは、その session で止められるようにするため。
+-- Rex for Mac でリモートの session を見ていると、rex.call はその session の server へ行くので、Mac で
+-- 動くと決まっている rex.exec から Mac の rex CLI で block を作る。GUI から起動した server の PATH に
+-- rex があるとは限らないので、hosts の homebrew が入れる絶対パスで呼ぶ。block の中では Rex が渡す
+-- REX_BIN_DIR を使う。
+-- --agent を渡さないのは、block の SSH_AUTH_SOCK を Rex が local server の SSH_AUTH_SOCK へ繋ぐため。
+-- 失敗した block は閉じるとエラーが見えないので、Enter を待ってから閉じる。
 rex.action({
   name = "forward_ssh_agent",
   title = "Forward SSH Agent to This Session",
@@ -47,35 +51,29 @@ rex.action({
     if not ctx.server then
       return
     end
-    local label = "ssh-agent"
-    local window = {
-      window_label = ctx.server .. " " .. ctx.session_id,
-      layout = rex.layout.block({
-        flavor = "com.superlogical.terminal.shell",
-        options = {
-          shell = "none",
-          command = {
-            "/bin/sh",
-            "-c",
-            'exec "$REX_BIN_DIR/rex" -S "$1" forward ssh-agent -s "$2"',
-            "sh",
-            ctx.server,
-            ctx.session_id,
-          },
-        },
-      }),
+    local cli = "/opt/homebrew/bin/rex"
+    local session = "ssh-agent"
+    local label = ctx.server .. " " .. ctx.session_id
+    local forward = {
+      "--shell=none",
+      "--",
+      "/bin/sh",
+      "-c",
+      '"$REX_BIN_DIR/rex" -S "$1" forward ssh-agent -s "$2" || { echo "exit $?"; read _; }',
+      "sh",
+      ctx.server,
+      ctx.session_id,
     }
-    for _, session in ipairs(rex.call("session.list").sessions) do
-      if session.label == label then
-        -- 別の session に block を作るには、その session に attach している必要がある。
-        rex.call("session.attach", { session_id = session.session_id })
-        window.session_id = session.session_id
-        window.focus = false
-        rex.call("session.new_window", window)
-        return
+    local function argv(head)
+      for _, arg in ipairs(forward) do
+        head[#head + 1] = arg
       end
+      return head
     end
-    rex.call("session.create", { label = label, initial_windows = { window } })
+    local run = rex.exec(argv({ cli, "run", "-s", session, "--focus=false", "--label", label }))
+    if not run.ok and run.stderr:find("not found", 1, true) then
+      rex.exec(argv({ cli, "new", session, "--window", label }))
+    end
   end,
 })
 

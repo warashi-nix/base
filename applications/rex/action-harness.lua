@@ -1,6 +1,6 @@
 -- init.lua の action を、key や client を介さずに fake の ctx で走らせ、呼んだ session の method と引数を返す。
 -- sandbox には login shell が無く、本物の block は作れない。リモートの session も用意できない。
--- rex.call の session.list は args.sessions を返す。
+-- rex.exec は argv を記録し、args.exec_results を順に返す。尽きたら成功を返す。
 local actions = {}
 rex.action = function(def)
   actions[def.name] = def
@@ -14,12 +14,12 @@ local function record(method)
   end
 end
 rex.session = { new_layer = record("new_layer"), new_split = record("new_split") }
-rex.call = function(method, args)
-  calls[#calls + 1] = { method = method, args = args }
-  if method == "session.list" then
-    return { sessions = rex.args.sessions or {} }
-  end
-  return {}
+local exec_results = rex.args.exec_results or {}
+rex.exec = function(argv)
+  calls[#calls + 1] = { method = "exec", args = argv }
+  local result = exec_results[1] or { ok = true, code = 0, stdout = "", stderr = "" }
+  table.remove(exec_results, 1)
+  return result
 end
 local function given(name)
   local value = rex.args[name]
