@@ -108,6 +108,7 @@ runCommand "rex-config-check"
     test "$(binding cmd+e)" = pane.view_activity
     test "$(binding cmd+o)" = rn
     test "$(binding cmd+i)" = promptpane
+    test "$(binding shift+cmd+a)" = forward_ssh_agent
 
     run_action() {
       rex do ${./action-harness.lua} init="$HOME/.config/rex/init.lua" action="$1" block="''${2:-}" --json
@@ -122,6 +123,26 @@ runCommand "rex-config-check"
       (.[0].args | .anchor_id == "block:origin" and .direction == "vertical" and
         .side == "after" and (has("ratio") | not) and .focus) and
       .[0].args.layout.block.options == {initial_input: " rex-promptpane block:origin; exit\n"}' >/dev/null
+
+    # local の session には手元の agent がもう届くので、何もしない。
+    run_action forward_ssh_agent | jq -e 'length == 0' >/dev/null
+    # 転送はこのマシンの ssh-agent session に window として束ね、session が無ければ作る。
+    forward() {
+      rex do ${./action-harness.lua} --json --args "$(jq -nc --arg init "$HOME/.config/rex/init.lua" \
+        --argjson sessions "$1" \
+        '{init: $init, action: "forward_ssh_agent", server: "hestia-rex", session: "session:remote", sessions: $sessions}')"
+    }
+    forwarder='{"flavor": "com.superlogical.terminal.shell", "options": {"shell": "none", "command": [
+      "/bin/sh", "-c", "exec \"$REX_BIN_DIR/rex\" -S \"$1\" forward ssh-agent -s \"$2\"",
+      "sh", "hestia-rex", "session:remote"]}}'
+    forward '[{"label": "other", "session_id": "session:other"}]' | jq -e --argjson f "$forwarder" '
+      length == 2 and .[0].method == "session.list" and
+      .[1] == {method: "session.create", args: {label: "ssh-agent", initial_windows: [
+        {window_label: "hestia-rex session:remote", layout: {block: $f}}]}}' >/dev/null
+    forward '[{"label": "ssh-agent", "session_id": "session:agent"}]' | jq -e --argjson f "$forwarder" '
+      length == 3 and .[1] == {method: "session.attach", args: {session_id: "session:agent"}} and
+      .[2] == {method: "session.new_window", args: {session_id: "session:agent", focus: false,
+        window_label: "hestia-rex session:remote", layout: {block: $f}}}' >/dev/null
 
     # 空のまま閉じたら何も送らず、書いたら貼り付けてから Enter を送る。
     received="$TMPDIR/received"
