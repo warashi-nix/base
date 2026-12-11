@@ -3,11 +3,11 @@
     "acp": {
       "flake": false,
       "locked": {
-        "lastModified": 1795263077,
-        "narHash": "sha256-M+Y3tkHHVoT993uZcgaKogLBZOwmjIzSauylVedxfKA=",
+        "lastModified": 1796968962,
+        "narHash": "sha256-4uxNOlRaLmL+pNKMLEASBwobO2AKmwF+0R6IroBJdNk=",
         "owner": "xenodium",
         "repo": "acp.el",
-        "rev": "041470ecff003630e03f061584d41071c36f0124",
+        "rev": "d88257acea098a4777366a42c177a27f0b2ca103",
         "type": "github"
       },
       "original": {
