@@ -48,6 +48,14 @@ runCommand "rex-config-check"
       jq -r --arg key "$1" '.bindings[] | select(.keys == [$key]) | .action' keymap.json
     }
     test "$(binding cmd+e)" = pane.view_activity
+    test "$(binding cmd+o)" = rn
+
+    run_action() {
+      rex do ${./action-harness.lua} init="$HOME/.config/rex/init.lua" action="$1" block="''${2:-}" --json
+    }
+    run_action rn | jq -e '
+      length == 1 and .[0].focus and
+      .[0].layout.block.options == {initial_input: " rn; exit\n"}' >/dev/null
 
     mkdir "$out"
   ''
