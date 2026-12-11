@@ -6,27 +6,64 @@
   writeShellScriptBin,
   jq,
   stdenv,
+  darwinPkgs,
   linuxPkgs,
   homeManagerLib,
   inputs,
   ...
 }:
 let
-  home =
+  homeFor =
+    pkgs:
     (homeManagerLib.homeManagerConfiguration {
-      pkgs = linuxPkgs;
+      inherit pkgs;
       extraSpecialArgs = { inherit inputs; };
       modules = [
         ./default.nix
         {
           home = {
             username = "warashi";
-            homeDirectory = "/home/warashi";
+            homeDirectory = if pkgs.stdenv.hostPlatform.isDarwin then "/Users/warashi" else "/home/warashi";
             stateVersion = "24.11";
           };
         }
       ];
     }).config;
+  home = homeFor linuxPkgs;
+  mac = homeFor darwinPkgs;
+
+  tests = lib.runTests {
+    test-writes-init-lua-through-rex-module = {
+      expr = home.programs.rex.config;
+      expected = ./init.lua;
+    };
+    # Mac の rex は Rex.app が持つ。
+    test-leaves-rex-to-the-app-on-macos = {
+      expr = {
+        inherit (mac.programs.rex) enable package config;
+      };
+      expected = {
+        enable = true;
+        package = null;
+        config = ./init.lua;
+      };
+    };
+    test-installs-rex-on-linux = {
+      expr = lib.getName home.programs.rex.package;
+      expected = "rex";
+    };
+    # ~/.ssh/config は home-manager で管理していない。
+    test-leaves-ssh-config-alone = {
+      expr = map (home: home.programs.rex.sshGuard) [
+        home
+        mac
+      ];
+      expected = [
+        false
+        false
+      ];
+    };
+  };
   initLua = home.xdg.configFile."rex/init.lua".source;
   rex = inputs.rex.packages.${stdenv.hostPlatform.system}.rex;
   promptpane = lib.findFirst (
@@ -47,6 +84,7 @@ let
       printf %s ${lib.escapeShellArg text} >"$2"
     '';
 in
+assert lib.assertMsg (tests == [ ]) (builtins.toJSON tests);
 runCommand "rex-config-check"
   {
     nativeBuildInputs = [
