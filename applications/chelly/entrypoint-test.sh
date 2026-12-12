@@ -304,6 +304,26 @@ AGENT
 	expect_output "${case_dir}/stderr" ""
 }
 
+variant="${work}/variant"
+mkdir -p "${variant}/bin"
+extract_file /opt/chelly-claude/claude-variant "${variant}/claude-variant"
+chmod +x "${variant}/claude-variant"
+cat >"${variant}/bin/claude" <<'CLAUDE'
+#!/bin/sh
+for argument in "$@"; do
+  printf '<%s>' "${argument}"
+done
+printf '\n'
+CLAUDE
+chmod +x "${variant}/bin/claude"
+ln -sf "${variant}/claude-variant" "${variant}/claude-opus-medium"
+PATH="${variant}/bin:${PATH}" "${variant}/claude-opus-medium" -p "one two" >"${variant}/stdout"
+expect_output "${variant}/stdout" "<--model><opus><--effort><medium><-p><one two>"
+if PATH="${variant}/bin:${PATH}" "${variant}/claude-variant" >/dev/null 2>&1; then
+	echo "claude-variant ran without a model and effort in its name" >&2
+	exit 1
+fi
+
 run_session_case() {
 	name="$1"
 	expected_stdout="$2"

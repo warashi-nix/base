@@ -308,6 +308,23 @@ fi
 exec "${git_path}" "$@"
 EOF
 
+# eshell の claude-<model>-<effort> と同じく、model と effort を名前で選んで Claude を起動する。
+COPY --chmod=0755 <<'EOF' /opt/chelly-claude/claude-variant
+#!/bin/sh
+name="$(basename "$0")"
+variant="${name#claude-}"
+model="${variant%-*}"
+effort="${variant##*-}"
+if [ "${variant}" = "${name}" ] || [ "${model}" = "${variant}" ] || [ -z "${model}" ] || [ -z "${effort}" ]; then
+  echo "chelly: call this as claude-<model>-<effort>, not ${name}" >&2
+  exit 2
+fi
+exec claude --model "${model}" --effort "${effort}" "$@"
+EOF
+RUN for variant in haiku-medium sonnet-medium opus-medium fable-medium; do \
+        ln -s /opt/chelly-claude/claude-variant "/opt/chelly-shims/claude-${variant}"; \
+    done
+
 USER warashi
 ENV USER=warashi
 WORKDIR /home/warashi
