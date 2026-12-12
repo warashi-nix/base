@@ -176,18 +176,10 @@
             pkgs,
             ...
           }:
-          let
-            homeTestArgs = {
-              homeManagerLib = inputs.home-manager.lib;
-              inherit inputs;
-              darwinPkgs = self.darwinConfigurations.consumer-darwin.pkgs;
-              linuxPkgs = self.nixosConfigurations.consumer-linux.pkgs;
-            };
-          in
           {
             checks =
               inputs'.my-emacs.checks
-              // import ./applications/checks.nix { inherit pkgs homeTestArgs; }
+              // import ./applications/checks.nix { inherit pkgs; }
               // {
                 devShell = config.devShells.default;
               };
