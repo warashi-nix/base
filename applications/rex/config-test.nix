@@ -1,5 +1,6 @@
 {
   lib,
+  callPackage,
   runCommand,
   coreutils,
   writeShellScript,
@@ -52,6 +53,10 @@ let
       expr = lib.getName home.programs.rex.package;
       expected = "rex";
     };
+    test-installs-promptpane = {
+      expr = lib.any (package: lib.getName package == "rex-promptpane") home.home.packages;
+      expected = true;
+    };
     # ~/.ssh/config は home-manager で管理していない。
     test-leaves-ssh-config-alone = {
       expr = map (home: home.programs.rex.sshGuard) [
@@ -66,9 +71,8 @@ let
   };
   initLua = home.xdg.configFile."rex/init.lua".source;
   rex = inputs.rex.packages.${stdenv.hostPlatform.system}.rex;
-  promptpane = lib.findFirst (
-    package: lib.getName package == "rex-promptpane"
-  ) (throw "rex-promptpane is not installed") home.home.packages;
+  # home の package は consumer-linux の x86_64-linux 向けなので、他の system の runner では実行できない。
+  promptpane = callPackage ./promptpane.nix { };
   # 送られた bytes をそのまま残す。Claude Code と同じく bracketed paste を有効にする。
   reader = writeShellScript "reader" ''
     ${coreutils}/bin/stty raw -echo
