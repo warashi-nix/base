@@ -531,6 +531,14 @@ let
       });
       expected = false;
     };
+    test-mac-egress-accepts-profiles-with-a-network = {
+      expr = evaluates (chellyHomeConfig {
+        pkgs = darwinPkgs;
+        hostHomeModule = ./test-mac-host.nix;
+        extraModules = [ { warashi.chelly.settings.profiles.extra.run_args = [ "--network=none" ]; } ];
+      });
+      expected = true;
+    };
     test-linux-chelly-requires-remote-vm = {
       expr = {
         withoutRemote = evaluates (chellyHomeConfig {
