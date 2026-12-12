@@ -105,20 +105,12 @@ def setup(podman, spec):
 
 
 def main(argv):
+    if argv:
+        fail("usage: chelly-egress-setup")
     podman = Podman(os.environ.pop("CHELLY_EGRESS_PODMAN"))
     with open(os.environ.pop("CHELLY_EGRESS_SPEC")) as file:
         spec = json.load(file)
-    if argv == ["--setup"]:
-        setup(podman, spec)
-        return
-    if argv[:1] != ["run"]:
-        os.execv(podman.path, [podman.path, *argv])
-    name = os.environ.get("CHELLY_AGENT_PROFILE") or spec["default"]
-    profile = spec["profiles"].get(name)
-    if profile is None or not profile["agent"]:
-        fail(f"profile '{name}' has no network to restrict its egress")
     setup(podman, spec)
-    os.execv(podman.path, [podman.path, "run", f"--network={profile['network']}", *argv[1:]])
 
 
 if __name__ == "__main__":

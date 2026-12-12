@@ -48,7 +48,6 @@ sys.exit(0)
 
 SPEC = {
     "external": "chelly-egress",
-    "default": "daily",
     "profiles": {
         "daily": {"network": "chelly-egress-daily", "subnet": "10.89.200.0/24", "proxy": "10.89.200.2",
                   "mirrors": True, "agent": True},
@@ -91,12 +90,10 @@ class EgressTest(unittest.TestCase):
     def tearDown(self):
         self.temporary.cleanup()
 
-    def egress(self, *args, profile=None, check=True, **env):
+    def egress(self, *args, check=True, **env):
         if self.log.exists():
             self.log.unlink()
         environment = dict(self.env, **env)
-        if profile is not None:
-            environment["CHELLY_AGENT_PROFILE"] = profile
         return subprocess.run(
             [sys.executable, str(EGRESS), *args], env=environment, stdin=subprocess.DEVNULL,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=check,
@@ -105,44 +102,14 @@ class EgressTest(unittest.TestCase):
     def calls(self):
         return json.loads(self.log.read_text()) if self.log.exists() else []
 
-    def last(self):
-        return self.calls()[-1]["args"]
-
     def runs_of(self, name):
         return [c for c in self.calls() if c["args"][:1] == ["run"] and f"--name={name}" in c["args"]]
 
     def current(self):
         return json.loads(self.state.read_text())
 
-    def test_other_subcommands_pass_through_without_touching_the_proxy(self):
-        self.egress("build", "--file=Dockerfile", ".")
-        self.egress("image", "exists", "chelly")
-        self.assertEqual([c["args"] for c in self.calls()], [["image", "exists", "chelly"]])
-        self.assertEqual(self.current(), {"networks": [], "containers": {}})
-
-    def test_run_without_profile_joins_the_default_profile_network(self):
-        self.egress("run", "--rm", "chelly", "claude")
-        self.assertEqual(self.last(), ["run", "--network=chelly-egress-daily", "--rm", "chelly", "claude"])
-
-    def test_run_joins_the_chosen_profile_network(self):
-        self.egress("run", "--rm", "chelly", profile="restricted")
-        self.assertEqual(self.last(), ["run", "--network=chelly-egress-restricted", "--rm", "chelly"])
-
-    def test_unknown_profile_does_not_start_the_agent(self):
-        result = self.egress("run", "chelly", profile="web", check=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b"web", result.stderr)
-        self.assertEqual(self.runs_of("chelly"), [])
-        self.assertFalse(any(c["args"][:1] == ["run"] for c in self.calls()))
-
-    def test_agents_cannot_join_a_network_kept_for_other_containers(self):
-        result = self.egress("run", "chelly", profile="prepare", check=False)
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn(b"prepare", result.stderr)
-        self.assertFalse(any(c["args"][:1] == ["run"] for c in self.calls()))
-
     def test_setup_readies_the_networks_and_the_proxy_without_running_anything_else(self):
-        self.egress("--setup", PROXY_STARTING="2")
+        self.egress(PROXY_STARTING="2")
         state = self.current()
         self.assertEqual(sorted(state["networks"]), sorted(NETWORKS))
         self.assertEqual(sorted(state["containers"]), sorted(SERVICES))
@@ -152,7 +119,7 @@ class EgressTest(unittest.TestCase):
                                          if c["args"][:2] == ["network", "create"] and c["args"][-1] == "chelly-egress-prepare"))
 
     def test_first_run_creates_the_networks_and_the_services(self):
-        self.egress("run", "chelly")
+        self.egress()
         state = self.current()
         self.assertEqual(sorted(state["networks"]), sorted(NETWORKS))
         self.assertEqual(sorted(state["containers"]), sorted(SERVICES))
@@ -163,7 +130,7 @@ class EgressTest(unittest.TestCase):
         self.assertIn("--subnet=10.89.201.0/24", creates["chelly-egress-restricted"])
 
     def test_proxy_listens_on_a_fixed_address_in_every_profile_network(self):
-        self.egress("run", "chelly")
+        self.egress()
         [proxy] = self.runs_of("chelly-egress-proxy")
         self.assertIn("--network=chelly-egress", proxy["args"])
         self.assertIn("--network=chelly-egress-daily:ip=10.89.200.2", proxy["args"])
@@ -174,7 +141,7 @@ class EgressTest(unittest.TestCase):
         self.assertIn("squid:pinned", proxy["args"])
 
     def test_mirrors_join_only_the_profiles_that_pull_images(self):
-        self.egress("run", "chelly")
+        self.egress()
         [mirror] = self.runs_of("chelly-egress-docker")
         networks = [a for a in mirror["args"] if a.startswith("--network=")]
         self.assertEqual(networks, ["--network=chelly-egress", "--network=chelly-egress-daily"])
@@ -182,45 +149,48 @@ class EgressTest(unittest.TestCase):
         self.assertIn("--volume=chelly-egress-mirror:/var/lib/registry", mirror["args"])
 
     def test_running_services_with_the_same_spec_are_left_alone(self):
-        self.egress("run", "chelly")
-        self.egress("run", "chelly")
+        self.egress()
+        self.egress()
         self.assertEqual(self.runs_of("chelly-egress-proxy"), [])
         self.assertFalse(any(c["args"][:1] in (["rm"], ["start"]) for c in self.calls()))
         self.assertFalse(any(c["args"][:2] == ["network", "create"] for c in self.calls()))
 
     def test_stopped_services_are_started_again(self):
-        self.egress("run", "chelly")
+        self.egress()
         state = self.current()
         state["containers"]["chelly-egress-proxy"]["running"] = False
         self.state.write_text(json.dumps(state))
-        self.egress("run", "chelly")
+        self.egress()
         self.assertIn(["start", "chelly-egress-proxy"], [c["args"] for c in self.calls()])
         self.assertEqual(self.runs_of("chelly-egress-proxy"), [])
 
     def test_changed_spec_replaces_the_service(self):
-        self.egress("run", "chelly")
+        self.egress()
         spec = json.loads(self.spec.read_text())
         spec["proxy"]["config"] = "http_port 3129\n"
         self.spec.write_text(json.dumps(spec))
-        self.egress("run", "chelly")
+        self.egress()
         args = [c["args"] for c in self.calls()]
         self.assertIn(["rm", "--force", "--time=0", "chelly-egress-proxy"], args)
         self.assertEqual(len(self.runs_of("chelly-egress-proxy")), 1)
         self.assertEqual(self.runs_of("chelly-egress-docker"), [])
 
-    def test_agent_waits_until_the_proxy_listens(self):
-        self.egress("run", "chelly", PROXY_STARTING="3")
+    def test_setup_waits_until_the_proxy_listens(self):
+        self.egress(PROXY_STARTING="3")
         probes = [c["args"] for c in self.calls() if c["args"][:1] == ["exec"]]
         self.assertEqual(len(probes), 4)
         self.assertIn("chelly-egress-proxy", probes[0])
         self.assertIn("10.89.200.2/3128", probes[0][-1])
-        self.assertEqual(self.last(), ["run", "--network=chelly-egress-daily", "chelly"])
 
-    def test_agent_does_not_start_when_the_proxy_cannot(self):
-        result = self.egress("run", "chelly", check=False, PODMAN_FAIL="chelly-egress-proxy")
+    def test_setup_fails_when_the_proxy_cannot_start(self):
+        result = self.egress(check=False, PODMAN_FAIL="chelly-egress-proxy")
         self.assertNotEqual(result.returncode, 0)
         self.assertIn(b"chelly-egress-proxy", result.stderr)
-        self.assertNotIn(["run", "--network=chelly-egress-daily", "chelly"], [c["args"] for c in self.calls()])
+
+    def test_setup_takes_no_arguments(self):
+        result = self.egress("run", "chelly", check=False)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertEqual(self.calls(), [])
 
 
 if __name__ == "__main__":

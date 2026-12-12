@@ -84,6 +84,25 @@ let
       };
     };
   };
+  darwinEgressSetup = darwinChellyHome.warashi.chelly.egress.package;
+  # 生成した config.toml を本体に読ませ、key の綴りと profile の形を確かめる。
+  linuxEgressChellyHome = chellyHomeConfig {
+    pkgs = linuxPkgs;
+    hostHomeModule = {
+      warashi.chelly = {
+        enable = true;
+        uid = 1000;
+        gid = 100;
+        egress.enable = true;
+        remote = {
+          uri = vmUri;
+          identity = vmIdentity;
+        };
+      };
+    };
+  };
+  linuxChellyConfig = linuxEgressChellyHome.xdg.configFile."chelly/config.toml".source;
+  linuxChelly = lib.getExe' linuxEgressChellyHome.warashi.chelly.package "chelly";
   findWrapper =
     home: lib.findFirst (package: (package.name or "") == "chelly-wrapper") null home.home.packages;
   # home-manager の config は assertion が落ちていると読んだ時点で throw する。
@@ -168,20 +187,30 @@ let
         && lib.hasInfix "mkdir -p -- /Users/warashi/chelly-workspaces /Users/warashi/chelly-workspaces/github.com/example/notes/brainium" wrapper.script.text;
       expected = true;
     };
-    # --profile NAME で agent の profile を選び、--handoff NAME で同じ名前の clone を集めるため、
-    # 本体は profile の入口から handoff-session を経て起動する。
-    test-mac-dedicated-wrapper-starts-through-profile-and-handoff-session = {
+    # profile・workspace・handoff の clone の集め方は chelly 本体が設定から行うので、wrapper は
+    # 本体をそのまま起動する。
+    test-mac-dedicated-passes-handoff-and-workspaces-as-settings = {
       expr =
         let
-          wrapper = lib.findFirst (
-            package: (package.name or "") == "chelly-wrapper"
-          ) null darwinChellyHome.home.packages;
-          inherit (wrapper) profile;
+          inherit (darwinChellyHome.warashi.chelly) settings runEntry;
         in
-        lib.hasInfix (builtins.unsafeDiscardStringContext "exec ${lib.getExe profile} \"$@\"") wrapper.script.text
-        && lib.hasInfix "/bin/chelly-handoff-session" profile.installPhase
-        && lib.hasInfix "/agent-config/managed-settings/web.json" profile.installPhase;
-      expected = true;
+        {
+          exec = lib.hasInfix (builtins.unsafeDiscardStringContext "exec ${runEntry} \"$@\"") (findWrapper darwinChellyHome)
+          .script.text;
+          inherit (settings) handoff_root handoff_ghq_root handoff_session_directory;
+          web = settings.workspaces.web.additional_mounts;
+          handoff = settings.profiles.handoff.run_args;
+        };
+      expected = {
+        exec = true;
+        handoff_root = "/Users/warashi/chelly-workspaces";
+        handoff_ghq_root = "/home/warashi/ghq";
+        handoff_session_directory = "/Users/warashi/chelly-workspaces/github.com/example/notes/brainium";
+        web = [
+          "/Users/warashi/.local/share/chelly/agent-config/managed-settings/web.json:/etc/claude-code/managed-settings.json:ro"
+        ];
+        handoff = [ "--network=none" ];
+      };
     };
     test-dedicated-starts-chelly-without-preparation-by-default = {
       expr = {
@@ -315,17 +344,16 @@ let
       };
     };
     test-dedicated-leaves-egress-open-by-default = {
-      expr = {
-        containerCmd = linuxRemoteChellyHome.warashi.chelly.wrapperEnv ? CHELLY_CONTAINER_CMD;
-        profiles = lib.attrNames linuxRemoteChellyHome.warashi.chelly.profiles;
-      };
+      expr = lib.mapAttrs (
+        _: profile: profile.run_args
+      ) linuxRemoteChellyHome.warashi.chelly.settings.profiles;
       expected = {
-        containerCmd = false;
-        profiles = [ "web" ];
+        default = [ ];
+        handoff = [ "--network=none" ];
       };
     };
-    # chelly は container_cmd の basename で runtime_options を引くので、egress の入口は podman の名前で
-    # 置く。agent は proxy の名前を引き、入れ子の podman は中継から pull する。
+    # agent の profile はどれも egress の網に入り、起動前に網と proxy を用意する。
+    # agent は proxy の名前を引き、入れ子の podman は中継から pull する。
     test-mac-egress-puts-agents-behind-the-proxy-when-enabled = {
       expr =
         let
@@ -335,31 +363,34 @@ let
             extraModules = [ { warashi.chelly.egress.enable = true; } ];
           };
           inherit (home.warashi.chelly)
-            wrapperEnv
-            profiles
             settings
             runtime_options
             egress
             ;
-          wrapper = lib.findFirst (package: (package.name or "") == "chelly-wrapper") null home.home.packages;
         in
         {
-          containerCmd = wrapperEnv.CHELLY_CONTAINER_CMD == lib.getExe egress.package;
-          podmanName = lib.hasSuffix "/bin/podman" wrapperEnv.CHELLY_CONTAINER_CMD;
-          exported = lib.hasInfix "export CHELLY_CONTAINER_CMD=" wrapper.script.text;
-          profiles = lib.attrNames profiles;
+          profiles = lib.mapAttrs (_: profile: profile.run_args) settings.profiles;
+          preRun = lib.unique (
+            lib.mapAttrsToList (_: profile: profile.pre_run or [ ]) (
+              removeAttrs settings.profiles [ "handoff" ]
+            )
+          );
+          setup = lib.getExe egress.package;
+          containerCmd = settings.container_cmd;
           proxy = lib.filter (lib.hasPrefix "--env=HTTPS_PROXY=") runtime_options.podman.run;
           node = lib.elem "--env=NODE_USE_ENV_PROXY=1" runtime_options.podman.run;
           registries = lib.filter (lib.hasInfix "registries.conf.d") settings.additional_mounts;
         };
       expected = {
-        containerCmd = true;
-        podmanName = true;
-        exported = true;
-        profiles = [
-          "restricted"
-          "web"
-        ];
+        profiles = {
+          default = [ "--network=chelly-egress-daily" ];
+          handoff = [ "--network=none" ];
+          restricted = [ "--network=chelly-egress-restricted" ];
+          web = [ "--network=chelly-egress-web" ];
+        };
+        preRun = [ [ [ (lib.getExe darwinEgressSetup) ] ] ];
+        setup = lib.getExe darwinEgressSetup;
+        containerCmd = "podman";
         proxy = [ "--env=HTTPS_PROXY=http://chelly-egress-proxy:3128" ];
         node = true;
         registries = [
@@ -480,6 +511,15 @@ let
         macExports = false;
       };
     };
+    # 網を書き忘れた profile は既定の網で agent を起動してしまうので、評価で止める。
+    test-mac-egress-rejects-profiles-without-a-network = {
+      expr = evaluates (chellyHomeConfig {
+        pkgs = darwinPkgs;
+        hostHomeModule = ./test-mac-host.nix;
+        extraModules = [ { warashi.chelly.settings.profiles.extra.pre_run = [ [ "true" ] ]; } ];
+      });
+      expected = false;
+    };
     test-linux-chelly-requires-remote-vm = {
       expr = {
         withoutRemote = evaluates (chellyHomeConfig {
@@ -534,5 +574,14 @@ runCommand "chelly-config-check"
   # 判定に使う出力は失敗時に build log へ出るので、$out には何も写さない。
   ''
     ${bash}/bin/bash ${./entrypoint-test.sh} ${./Dockerfile} "$TMPDIR/entrypoint-test" ${nix}/bin/nix ${stdenv.hostPlatform.system}
+    ${lib.optionalString stdenv.hostPlatform.isLinux ''
+      mkdir -p "$TMPDIR/chelly-config/chelly"
+      cp ${linuxChellyConfig} "$TMPDIR/chelly-config/chelly/config.toml"
+      export XDG_CONFIG_HOME="$TMPDIR/chelly-config"
+      root=$(${linuxChelly} config get handoff_root)
+      [[ $root == /srv/chelly-workspaces ]] || { echo "handoff_root: $root" >&2; exit 1; }
+      profiles=$(${linuxChelly} __complete run --profile "" | grep -v '^:' | tr '\n' ' ')
+      [[ $profiles == "default handoff restricted web " ]] || { echo "profiles: $profiles" >&2; exit 1; }
+    ''}
     mkdir "$out"
   ''

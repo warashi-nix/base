@@ -23,7 +23,7 @@ let
     ++ [
       {
         name = "managed-settings/web.json";
-        path = ./profile/managed-settings-web.json;
+        path = ./managed-settings-web.json;
       }
     ]
   );
@@ -33,22 +33,8 @@ let
   }";
   sessionMessaging = pkgs.callPackage ./session-messaging.nix { };
   buildHooks = import ./build-hooks.nix { inherit lib; };
-  # 共有範囲は専用領域だけなので、走査もその中に閉じる。
-  handoffSession = pkgs.callPackage ./handoff-session/package.nix {
-    inherit (cfg) workspaces;
-    next = cfg.runEntry;
-    additionalMounts = cfg.settings.additional_mounts;
-    fixedSources = attrValues handoffSources;
-    sessionDirectory =
-      if cfg.handoffSessionRepo == null then "" else handoffSources.${cfg.handoffSessionRepo};
-  };
-  profile = pkgs.callPackage ./profile/package.nix {
-    additionalMounts = cfg.settings.additional_mounts;
-    inherit (cfg) profiles;
-    next = getExe handoffSession;
-  };
-  # handoff clone の mount 元は NixOS の runner と同じく起動のたびに用意する。podman は
-  # bind mount の元を作らず、chelly-handoff remove が clone とその親を消すため。
+  # handoff clone の mount 元は起動のたびに用意する。podman は bind mount の元を作らず、
+  # chelly handoff remove が clone とその親を消すため。
   wrapperEnv = concatStrings (
     mapAttrsToList (name: value: "export ${name}=${escapeShellArg value}\n") cfg.wrapperEnv
   );
@@ -59,7 +45,7 @@ let
       __complete | __completeNoDesc) ;;
       *) ${getExe sessionMessaging.anchor} ;;
     esac
-    ${buildHooks.wrap cfg.buildHooks (getExe profile)}
+    ${buildHooks.wrap cfg.buildHooks cfg.runEntry}
   '';
   completions = pkgs.callPackage ./completions.nix { chelly = cfg.package; };
   wrapper = pkgs.symlinkJoin {
@@ -68,7 +54,7 @@ let
       script
       completions
     ];
-    passthru = { inherit script completions profile; };
+    passthru = { inherit script completions; };
   };
 in
 {
@@ -88,7 +74,7 @@ in
       default =
         if isDarwin then "${config.home.homeDirectory}/chelly-workspaces" else "/srv/chelly-workspaces";
       description = ''
-        chelly-handoff が専用 clone を置く領域。
+        chelly handoff が専用 clone を置く領域。
         Linux では modules/nixos/chelly-vm、macOS では Podman machine が VM に共有する
         ディレクトリと一致させる。
       '';
@@ -98,16 +84,22 @@ in
       default = getExe' cfg.package "chelly";
       defaultText = literalExpression ''lib.getExe' cfg.package "chelly"'';
       internal = true;
-      description = "Entry the wrapper calls after collecting handoff clones; prepare puts itself here.";
+      description = "Entry the wrapper calls; prepare puts itself here.";
     };
-    profiles = mkOption {
+    agentProfiles = mkOption {
       type = types.attrsOf (types.listOf types.str);
       default = { };
       internal = true;
       description = ''
-        `chelly --profile NAME` で選べる agent の profile と、その profile で足す mount。
-        選んだ名前は CHELLY_AGENT_PROFILE で後の入口に渡る。
+        `chelly run --profile NAME` で選べる agent の profile と、その podman run 引数。
+        default は --profile を付けない run が使う。どの profile にも agentPreRun が付く。
       '';
+    };
+    agentPreRun = mkOption {
+      type = types.listOf (types.listOf types.str);
+      default = [ ];
+      internal = true;
+      description = "agent の profile がコンテナの起動前に順に走らせるコマンド。";
     };
     wrapperEnv = mkOption {
       type = types.attrsOf types.str;
@@ -121,10 +113,26 @@ in
     sops.secrets.chelly-agent-dotenv = { };
 
     warashi.chelly = {
+      agentProfiles.default = [ ];
+      settings.profiles =
+        mapAttrs (_: runArgs: {
+          run_args = runArgs;
+          pre_run = cfg.agentPreRun;
+        }) cfg.agentProfiles
+        // {
+          # handoff の clone 操作は stdin の bundle だけで済み、網が要らない。
+          handoff.run_args = [ "--network=none" ];
+        };
       # 重ねる設定は VM から見える bundle の実体から、agent が書き換えられないよう read-only で渡す。
-      profiles.web = [
+      settings.workspaces.web.additional_mounts = [
         "${agentConfigPath}/managed-settings/web.json:/etc/claude-code/managed-settings.json:ro"
       ];
+      settings.handoff_root = cfg.workspaces;
+      # clone はコンテナ内の ~/ghq に見せる。macOS の $HOME はここと違う。
+      settings.handoff_ghq_root = "/home/warashi/ghq";
+      settings.handoff_session_directory = mkIf (
+        cfg.handoffSessionRepo != null
+      ) handoffSources.${cfg.handoffSessionRepo};
       settings.additional_mounts = [
         # keep-sorted start
         # bundle は CHELLY_AGENT_CONFIG と同じ path で見せる。実体を bind mount しないと

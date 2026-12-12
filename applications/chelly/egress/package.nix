@@ -25,16 +25,11 @@ stdenvNoCC.mkDerivation {
     runHook postCheck
   '';
 
-  # chelly は container_cmd の basename で runtime_options を引くので、podman の名前で置く。
   installPhase = ''
     runHook preInstall
     install -Dm644 egress.py "$out/libexec/chelly-egress/egress.py"
-    makeWrapper ${python3}/bin/python3 "$out/bin/podman" \
-      --add-flags "$out/libexec/chelly-egress/egress.py" \
-      --set CHELLY_EGRESS_PODMAN ${lib.getExe podman} \
-      --set CHELLY_EGRESS_SPEC ${spec}
     makeWrapper ${python3}/bin/python3 "$out/bin/chelly-egress-setup" \
-      --add-flags "$out/libexec/chelly-egress/egress.py --setup" \
+      --add-flags "$out/libexec/chelly-egress/egress.py" \
       --set CHELLY_EGRESS_PODMAN ${lib.getExe podman} \
       --set CHELLY_EGRESS_SPEC ${spec}
     runHook postInstall
@@ -43,8 +38,8 @@ stdenvNoCC.mkDerivation {
   passthru = { inherit spec; };
 
   meta = {
-    description = "Podman for chelly that puts agents behind the egress proxy of their profile";
-    mainProgram = "podman";
+    description = "Set up the networks and the egress proxy that chelly agents run behind";
+    mainProgram = "chelly-egress-setup";
     platforms = lib.platforms.all;
   };
 }

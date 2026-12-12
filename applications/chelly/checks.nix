@@ -19,20 +19,9 @@ in
   chelly-gvproxy-egress-log = pkgs.callPackage ./egress-log/package.nix {
     logPath = "/tmp/chelly-egress.log";
   };
-  chelly-handoff-session = pkgs.callPackage ./handoff-session/package.nix {
-    next = "/bin/false";
-    workspaces = "/srv/chelly-workspaces";
-    sessionDirectory = "/srv/chelly-workspaces/github.com/example/repo/repo";
-  };
   chelly-prepare = pkgs.callPackage ./prepare/package.nix {
     stateDirectory = "/tmp/chelly-prepare";
     workspaces = "/srv/chelly-workspaces";
-    next = "/bin/false";
-  };
-  chelly-profile = pkgs.callPackage ./profile/package.nix {
-    profiles.web = [
-      "/tmp/managed-settings.json:/etc/claude-code/managed-settings.json:ro"
-    ];
     next = "/bin/false";
   };
 }

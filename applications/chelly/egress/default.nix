@@ -108,7 +108,6 @@ let
   spec = pkgs.writeText "chelly-egress.json" (
     builtins.toJSON {
       inherit external;
-      default = "daily";
       profiles = mapAttrs (name: profile: {
         network = "chelly-egress-${name}";
         subnet = "10.89.${toString profile.subnet}.0/24";
@@ -164,6 +163,14 @@ let
     podman = cfg.podmanPackage;
     inherit spec;
   };
+  setup = getExe package;
+  agentNetwork = name: [ "--network=chelly-egress-${name}" ];
+  # agent が既定の網で起動しないよう、どの profile も egress の網を持つことを確かめる。
+  profilesWithoutNetwork = attrNames (
+    filterAttrs (
+      _: profile: !(any (hasPrefix "--network=") (profile.run_args or [ ]))
+    ) cfg.settings.profiles
+  );
 in
 {
   options.warashi.chelly.egress = {
@@ -176,7 +183,7 @@ in
           "claude.ai"
           "platform.claude.com"
         ];
-        description = "`chelly --profile restricted` の agent が CONNECT できる名前 (443 だけ)。";
+        description = "`chelly run --profile restricted` の agent が CONNECT できる名前 (443 だけ)。";
       };
       daily = mkOption {
         type = types.listOf types.str;
@@ -192,29 +199,40 @@ in
       type = types.package;
       readOnly = true;
       internal = true;
-      description = "The podman for chelly built from this configuration.";
+      description = "The chelly-egress-setup built from this configuration.";
     };
   };
 
   config = mkIf (cfg.enable && ecfg.enable) {
     assertions = [
       {
-        assertion = all (name: profiles ? ${name} && profiles.${name}.agent) (attrNames cfg.profiles);
-        message = "warashi.chelly.egress has no network for some of warashi.chelly.profiles";
+        assertion = all (name: profiles ? ${name} && profiles.${name}.agent) (
+          attrNames (removeAttrs cfg.agentProfiles [ "default" ])
+        );
+        message = "warashi.chelly.egress has no network for some of warashi.chelly.agentProfiles";
+      }
+      {
+        assertion = profilesWithoutNetwork == [ ];
+        message = "chelly profiles without an egress network: ${concatStringsSep ", " profilesWithoutNetwork}";
       }
     ];
 
     warashi.chelly = {
       egress.package = package;
-      profiles.restricted = [ ];
-      wrapperEnv.CHELLY_CONTAINER_CMD = getExe package;
+      agentProfiles = {
+        default = agentNetwork "daily";
+        restricted = agentNetwork "restricted";
+        web = agentNetwork "web";
+      };
+      # network と proxy を起こしてから、他の準備を走らせる。
+      agentPreRun = mkBefore [ [ setup ] ];
       settings.additional_mounts = [
         "${registriesPath}:/etc/containers/registries.conf.d/50-chelly-egress.conf:ro"
       ];
       runtime_options.podman.run = proxyEnv noProxy;
       prepare.network = mkIf cfg.prepare.enable {
         name = "chelly-egress-prepare";
-        setup = getExe' package "chelly-egress-setup";
+        inherit setup;
         relayNetworks = [ external ];
         runArgs = proxyEnv (concatStringsSep "," localNames);
       };

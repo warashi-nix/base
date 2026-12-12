@@ -20,7 +20,7 @@ with lib;
     type = types.nullOr types.str;
     default = null;
     description = ''
-      `chelly --handoff NAME run` を cwd に関わらず起動する clone の、handoffRepos のキー。
+      `chelly run --handoff NAME` を cwd に関わらず起動する clone の、handoffRepos のキー。
     '';
   };
 }
