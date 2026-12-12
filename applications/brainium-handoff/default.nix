@@ -22,7 +22,7 @@ in
     name = mkOption {
       type = types.str;
       default = "brainium";
-      description = "chelly-handoff の handoff 名。";
+      description = "chelly handoff の名前。";
     };
   };
 

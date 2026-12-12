@@ -27,7 +27,6 @@ let
               handoffRepos = stub { };
               handoffSessionRepo = stub null;
             };
-            git.handoffWorkspaces = stub null;
             emacs.agentelHandoffDirectory = stub null;
           };
         }
@@ -51,7 +50,6 @@ let
             handoffRepos
             handoffSessionRepo
             ;
-          git = w.git.handoffWorkspaces;
           emacs = w.emacs.agentelHandoffDirectory;
         };
       expected = {
@@ -59,7 +57,6 @@ let
         claudeExtraSettings = "claude-extra-settings";
         handoffRepos."github.com/example/notes" = "brainium";
         handoffSessionRepo = "github.com/example/notes";
-        git = "/workspaces";
         emacs = "/workspaces/github.com/example/notes/brainium/";
       };
     };

@@ -4,7 +4,6 @@ let
 in
 {
   config = lib.mkMerge [
-    { warashi.git.handoffWorkspaces = chelly.workspaces; }
     (lib.mkIf claude.enable {
       warashi.chelly = {
         claudeBundle = claude.bundle;

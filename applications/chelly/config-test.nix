@@ -179,7 +179,7 @@ let
         workspaces = "/Users/warashi/chelly-workspaces";
       };
     };
-    # chelly-handoff remove は clone とその親を消すので、NixOS の runner と同じく
+    # chelly handoff remove は clone とその親を消すので、NixOS の runner と同じく
     # wrapper が起動のたびに用意しないと次の switch まで起動できなくなる。
     test-mac-dedicated-wrapper-recreates-handoff-mount-sources = {
       expr =
