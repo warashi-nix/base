@@ -1,21 +1,5 @@
 {
   "nodes": {
-    "acp": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796968962,
-        "narHash": "sha256-4uxNOlRaLmL+pNKMLEASBwobO2AKmwF+0R6IroBJdNk=",
-        "owner": "xenodium",
-        "repo": "acp.el",
-        "rev": "d88257acea098a4777366a42c177a27f0b2ca103",
-        "type": "github"
-      },
-      "original": {
-        "owner": "xenodium",
-        "repo": "acp.el",
-        "type": "github"
-      }
-    },
     "age": {
       "flake": false,
       "locked": {
@@ -49,22 +33,6 @@
       "original": {
         "owner": "Kyure-A",
         "repo": "agent-skills-nix",
-        "type": "github"
-      }
-    },
-    "agentel": {
-      "flake": false,
-      "locked": {
-        "lastModified": 1796514956,
-        "narHash": "sha256-9EB0RHuBcI1harp9R/jYAFY1so1SSuJ78zx+vysWPpA=",
-        "owner": "Warashi",
-        "repo": "emacs-agentel",
-        "rev": "96e621f0c7ff91f9f77b4c367e5dd9dced702d48",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Warashi",
-        "repo": "emacs-agentel",
         "type": "github"
       }
     },
@@ -890,9 +858,7 @@
     },
     "my-emacs-pkgs": {
       "inputs": {
-        "acp": "acp",
         "age": "age",
-        "agentel": "agentel",
         "compat": "compat",
         "cond-let": "cond-let",
         "consult": "consult",
