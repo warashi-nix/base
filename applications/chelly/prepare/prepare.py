@@ -105,6 +105,10 @@ def write_set(files):
     return buffer.getvalue()
 
 
+def report(message):
+    print(f"chelly-prepare: {message}", file=sys.stderr, flush=True)
+
+
 def collect(config, clone):
     result = subprocess.run(
         [config.podman, "run", "--rm", "--pull=never", "--network=none", "--userns=keep-id",
@@ -178,8 +182,10 @@ def main(argv):
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda received, _frame: sys.exit(128 + received))
     for clone, project in sources(config):
+        report(f"collecting dependency files of {project}")
         files = collect(config, clone)
         if files:
+            report(f"preparing {project}")
             prepare(config, project, files)
 
 if __name__ == "__main__":

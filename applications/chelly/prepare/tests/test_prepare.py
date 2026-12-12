@@ -178,6 +178,14 @@ class PrepareTest(unittest.TestCase):
         self.assertIn(b"prepare stdout", seen)
         self.assertEqual(stdout, b"")
 
+    def test_each_clone_reports_its_stages_before_the_preparation_output(self):
+        result = self.prepare()
+        lines = result.stderr.splitlines()
+        project = "github.com/acme/app/main"
+        self.assertLess(lines.index(f"chelly-prepare: collecting dependency files of {project}"),
+                        lines.index(f"chelly-prepare: preparing {project}"))
+        self.assertLess(lines.index(f"chelly-prepare: preparing {project}"), lines.index("prepare stdout"))
+
     def test_failed_preparation_shows_its_output_once(self):
         result = self.prepare(extra_env={"PREPARE_STATUS": "3"})
         self.assertEqual(result.stderr.count("prepare stdout"), 1)
@@ -294,6 +302,20 @@ class PrepareScriptTest(unittest.TestCase):
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+    def test_waiting_for_another_preparation_is_reported(self):
+        with open(self.cache / ".lock", "w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            with subprocess.Popen(["bash", str(SCRIPT), "a" * 64],
+                                  env={"PATH": os.environ["PATH"], "CHELLY_PREPARE_CACHE": str(self.cache)},
+                                  stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                                  stderr=subprocess.PIPE) as process:
+                try:
+                    seen = read_until(process.stderr, b"\n", timeout=10)
+                finally:
+                    process.terminate()
+                    process.wait(timeout=10)
+        self.assertEqual(seen, b"chelly-prepare: waiting for another preparation to finish\n")
 
 
 def read_until(stream, needle, timeout):

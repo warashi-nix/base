@@ -15,7 +15,10 @@ stamp=$cache/prepared/$(printf '%s\n%s' "$hash" "$images" | sha256sum | cut -c1-
 
 # 同じ volume を使う準備が同時に走っても、store と cache に並行に書かない。
 exec 9>"$cache/.lock"
-flock 9
+if ! flock -n 9; then
+	echo "chelly-prepare: waiting for another preparation to finish" >&2
+	flock 9
+fi
 [[ -e $stamp ]] && exit 0
 
 if ! command -v nix >/dev/null 2>&1; then
