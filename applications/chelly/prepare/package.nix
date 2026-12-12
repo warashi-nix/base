@@ -7,6 +7,7 @@
   makeWrapper,
   podman,
   python3,
+  util-linux,
   workspaces,
   runArgs ? [ ],
   hostArgs ? [ ],
@@ -29,6 +30,7 @@ stdenvNoCC.mkDerivation {
     git
     gnutar
     python3
+    util-linux
   ];
 
   doCheck = true;
