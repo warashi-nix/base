@@ -160,13 +160,13 @@ def prepare(config, project, files):
              "--label=chelly-prepare=prepare", *config.host_args, *config.run_args,
              f"--network={config.network}", *relay_args,
              "--entrypoint=bash", config.image, "-c", config.script, "chelly-prepare", digest(files)],
-            input=write_set(files), stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+            # stdout は chelly の後に起動するコンテナのものなので、準備の出力は stderr に流す。
+            input=write_set(files), stdout=sys.stderr,
         )
     finally:
         if relay:
             podman(config, "rm", "--force", "--time=0", relay)
     if result.returncode != 0:
-        sys.stderr.write(result.stdout.decode(errors="replace"))
         fail(f"preparation for {project} failed")
 
 

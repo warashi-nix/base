@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 import os
+import select
 import signal
 import subprocess
 import sys
@@ -31,6 +32,8 @@ if "--label=chelly-prepare=collect" in args:
 if args[:2] == ["network", "exists"]:
     sys.exit(1)
 if "--label=chelly-prepare=prepare" in args:
+    print("prepare stdout", flush=True)
+    print("prepare stderr", file=sys.stderr, flush=True)
     if os.environ.get("PREPARE_SLEEP"):
         open(os.environ["PREPARE_SLEEP"], "w").close()
         import time; time.sleep(30)
@@ -161,6 +164,25 @@ class PrepareTest(unittest.TestCase):
         result = self.prepare(extra_env={"PREPARE_STATUS": "3"})
         self.assertEqual(result.returncode, 1)
 
+    def test_preparation_output_reaches_stderr_while_it_runs(self):
+        started = self.root / "started"
+        env = dict(self.env, PREPARE_SLEEP=str(started))
+        with subprocess.Popen(["python3", str(PREPARE)], env=env, cwd=self.clone, stdin=subprocess.DEVNULL,
+                              stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            try:
+                seen = read_until(process.stderr, b"prepare stderr", timeout=10)
+            finally:
+                process.terminate()
+                process.wait(timeout=10)
+            stdout = process.stdout.read()
+        self.assertIn(b"prepare stdout", seen)
+        self.assertEqual(stdout, b"")
+
+    def test_failed_preparation_shows_its_output_once(self):
+        result = self.prepare(extra_env={"PREPARE_STATUS": "3"})
+        self.assertEqual(result.stderr.count("prepare stdout"), 1)
+        self.assertEqual(result.stdout, "")
+
     def relayed(self):
         token = self.root / "token"
         token.write_text("secret-token\n")
@@ -272,6 +294,20 @@ class PrepareScriptTest(unittest.TestCase):
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
             )
         self.assertEqual(result.returncode, 0, result.stderr)
+
+
+def read_until(stream, needle, timeout):
+    seen = b""
+    deadline = time.time() + timeout
+    while needle not in seen:
+        remaining = deadline - time.time()
+        if remaining <= 0 or not select.select([stream], [], [], remaining)[0]:
+            break
+        chunk = os.read(stream.fileno(), 4096)
+        if not chunk:
+            break
+        seen += chunk
+    return seen
 
 
 if __name__ == "__main__":
