@@ -497,14 +497,6 @@ Claude を ACP v2 でつなぐのは、workflow の進捗が v2 でしか届か�
  (fable-medium  "fable"  "medium"))
 #+end_src
 
-#+begin_src emacs-lisp
-(setup (:package warashi-chelly-handoff-session))
-#+end_src
-
-#+begin_src emacs-lisp
-(setup (:package warashi-chelly-prepare))
-#+end_src
-
 ** promptpane
 #+begin_src emacs-lisp
 (setup (:package warashi-promptpane)
@@ -537,20 +529,6 @@ Claude を ACP v2 でつなぐのは、workflow の進捗が v2 でしか届か�
 ;; oset はマクロで、byte-compile 時に eieio が無いと slot 名を変数として評価してしまう。
 (with-eval-after-load 'magit-sequence
   (eieio-oset (get 'magit-cherry-pick 'transient--prefix) 'default-value nil))
-#+end_src
-
-*** 専用 clone との受け渡し
-#+begin_src emacs-lisp
-(setup (:package warashi-chelly-handoff)
-  (with-eval-after-load 'magit
-    (warashi-chelly-handoff-install)))
-#+end_src
-
-*** PR をレビューする専用 clone
-#+begin_src emacs-lisp
-(setup (:package warashi-chelly-pr-review)
-  (with-eval-after-load 'magit
-    (warashi-chelly-pr-review-install)))
 #+end_src
 
 *** 同じ repository の作業場所へ移る

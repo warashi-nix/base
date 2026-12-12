@@ -1,2 +1,0 @@
-(warashi-chelly-handoff-session :fetcher github
-                                :repo "warashi-nix/base")

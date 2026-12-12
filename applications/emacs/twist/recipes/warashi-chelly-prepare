@@ -1,2 +1,0 @@
-(warashi-chelly-prepare :fetcher github
-                        :repo "warashi-nix/base")
