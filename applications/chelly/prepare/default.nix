@@ -1,4 +1,3 @@
-# 承認の置き場所は VM に共有しない state に置き、agent から書き換えられないようにする。
 {
   config,
   lib,
@@ -11,9 +10,7 @@ let
   cache = "/home/warashi/.cache/chelly-prepare";
   package = pkgs.callPackage ./package.nix {
     podman = cfg.podmanPackage;
-    stateDirectory = "${config.xdg.stateHome}/chelly-prepare";
     inherit (cfg) workspaces;
-    additionalMounts = cfg.settings.additional_mounts;
     runArgs = [
       # keep-id は agent と同じ uid で volume に書き、agent から読めるようにするため。
       "--userns=keep-id"
@@ -41,12 +38,11 @@ let
     npmTokenFile = cfg.prepare.npmRegistry.tokenFile;
     npmHost = cfg.prepare.npmRegistry.host;
     inherit (cfg.prepare) network;
-    next = getExe' cfg.package "chelly";
   };
 in
 {
   options.warashi.chelly.prepare = {
-    enable = mkEnableOption "依存を別のコンテナで用意してから chelly run を起動する";
+    enable = mkEnableOption "agent の起動前に、mount する clone の依存を別のコンテナで用意する";
     images = mkOption {
       type = types.listOf (types.strMatching "[a-z0-9.-]+(:[0-9]+)?/[^[:space:]]+");
       default = [ ];
@@ -75,12 +71,7 @@ in
       name = mkOption {
         type = types.str;
         default = "chelly-prepare";
-        description = "準備と中継をつなぐ network。setup が無ければ isolate=strict で作る。";
-      };
-      setup = mkOption {
-        type = types.nullOr types.str;
-        default = null;
-        description = "準備の前に呼び、network とその先の経路を用意させるコマンド。失敗すれば起動を止める。";
+        description = "準備と中継をつなぐ network。無ければ isolate=strict で作る。";
       };
       relayNetworks = mkOption {
         type = types.listOf types.str;
@@ -104,7 +95,7 @@ in
   config = mkIf (cfg.enable && cfg.prepare.enable) {
     warashi.chelly = {
       prepare.package = package;
-      runEntry = getExe package;
+      agentPreRun = mkAfter [ [ (getExe package) ] ];
       settings.additional_mounts = [ "chelly-prepare-cache:${cache}:ro" ];
       runtime_options.podman.run = [ "--env=CHELLY_PREPARE_CACHE=${cache}" ];
     };

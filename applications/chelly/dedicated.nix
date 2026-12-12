@@ -45,7 +45,7 @@ let
       __complete | __completeNoDesc) ;;
       *) ${getExe sessionMessaging.anchor} ;;
     esac
-    ${buildHooks.wrap cfg.buildHooks cfg.runEntry}
+    ${buildHooks.wrap cfg.buildHooks (getExe' cfg.package "chelly")}
   '';
   completions = pkgs.callPackage ./completions.nix { chelly = cfg.package; };
   wrapper = pkgs.symlinkJoin {
@@ -78,13 +78,6 @@ in
         Linux では modules/nixos/chelly-vm、macOS では Podman machine が VM に共有する
         ディレクトリと一致させる。
       '';
-    };
-    runEntry = mkOption {
-      type = types.str;
-      default = getExe' cfg.package "chelly";
-      defaultText = literalExpression ''lib.getExe' cfg.package "chelly"'';
-      internal = true;
-      description = "Entry the wrapper calls; prepare puts itself here.";
     };
     agentProfiles = mkOption {
       type = types.attrsOf (types.listOf types.str);

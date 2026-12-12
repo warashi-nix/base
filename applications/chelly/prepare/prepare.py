@@ -1,8 +1,6 @@
-import difflib
 import hashlib
 import io
 import os
-import re
 import signal
 import sys
 import tarfile
@@ -10,7 +8,6 @@ from pathlib import Path, PurePosixPath
 import subprocess
 
 GHQ = "/home/warashi/ghq/"
-HASH = re.compile(r"[0-9a-f]{64}")
 # 既定では、準備と中継は agent のいない isolate=strict の network にだけつなぐ。中継を internal
 # network に分けると、そちらの aardvark が外の名前に NXDOMAIN を返し、準備が名前を引けなくなる。
 NETWORK = "chelly-prepare"
@@ -36,11 +33,8 @@ def fail(message):
 
 class Config:
     def __init__(self, env):
-        self.next = env.pop("CHELLY_PREPARE_NEXT")
         self.podman = env.pop("CHELLY_PREPARE_PODMAN")
         self.workspaces = Path(env.pop("CHELLY_PREPARE_WORKSPACES"))
-        self.state = Path(env.pop("CHELLY_PREPARE_STATE"))
-        self.mounts = env.pop("CHELLY_PREPARE_MOUNTS")
         self.collect = Path(env.pop("CHELLY_PREPARE_COLLECT")).read_text()
         self.script = Path(env.pop("CHELLY_PREPARE_SCRIPT")).read_text()
         self.run_args = [a for a in env.pop("CHELLY_PREPARE_RUN_ARGS").split("\n") if a]
@@ -49,7 +43,6 @@ class Config:
         self.npm_token_file = env.pop("CHELLY_PREPARE_NPM_TOKEN_FILE", "")
         self.npm_host = env.pop("CHELLY_PREPARE_NPM_HOST", "npm.pkg.github.com")
         self.network = env.pop("CHELLY_PREPARE_NETWORK", NETWORK)
-        self.setup = env.pop("CHELLY_PREPARE_SETUP", "")
         self.relay_networks = [n for n in env.pop("CHELLY_PREPARE_RELAY_NETWORKS", "").split("\n") if n]
 
 
@@ -66,18 +59,11 @@ def clone_of(path, root):
     return None
 
 
-def project_of(clone, root):
-    """承認の単位。chelly-handoff の clone は <ghq の path>/<ID> なので ID を除く。"""
-    parts = clone.relative_to(root).parts
-    return "/".join(parts[:-1] if len(parts) > 2 else parts)
-
-
 def sources(config):
     root = config.workspaces.resolve()
     found = []
     candidates = [Path.cwd().resolve()]
-    mounts = os.environ.get("CHELLY_ADDITIONAL_MOUNTS", config.mounts)
-    for mount in filter(None, mounts.split(",")):
+    for mount in filter(None, os.environ.get("CHELLY_RUN_MOUNTS", "").split(",")):
         source, _, rest = mount.partition(":")
         if source.startswith("/") and rest.startswith(GHQ):
             candidates.append(Path(source).resolve())
@@ -85,7 +71,7 @@ def sources(config):
         clone = clone_of(candidate, root)
         if clone and clone not in found:
             found.append(clone)
-    return [(clone, project_of(clone, root)) for clone in found]
+    return [(clone, clone.relative_to(root).as_posix()) for clone in found]
 
 
 def read_set(data):
@@ -131,47 +117,13 @@ def collect(config, clone):
     return read_set(result.stdout)
 
 
-def diff(project, old, new):
-    lines = []
-    for name in sorted(set(old) | set(new)):
-        before = old.get(name, b"").decode(errors="replace").splitlines(keepends=True)
-        after = new.get(name, b"").decode(errors="replace").splitlines(keepends=True)
-        lines += difflib.unified_diff(
-            before, after,
-            f"{project}/{name}" if name in old else "/dev/null",
-            f"{project}/{name}" if name in new else "/dev/null",
-        )
-    return "".join(line if line.endswith("\n") else line + "\n" for line in lines)
-
-
-def check(config, clone, project):
-    files = collect(config, clone)
-    if not files:
-        return {}
-    directory = config.state / project
-    approved_path = directory / "approved.tar"
-    approved = read_set(approved_path.read_bytes()) if approved_path.exists() else {}
-    if approved_path.exists() and digest(approved) == digest(files):
-        return files
-    directory.mkdir(parents=True, exist_ok=True)
-    pending = directory / "pending.tar"
-    pending.write_bytes(write_set(files))
-    sys.stderr.write(diff(project, approved, files))
-    print(f"chelly: dependency files of {project} are not approved; after review run:", file=sys.stderr)
-    print(f"  chelly prepare approve {digest(files)}", file=sys.stderr)
-    return None
-
-
 def podman(config, *args, env=None):
     return subprocess.run([config.podman, *args], stdin=subprocess.DEVNULL,
                           stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, env=env)
 
 
+# egress を使うときは、agent の profile の pre_run で先に走る chelly-egress-setup が network を作る。
 def ensure_network(config):
-    if config.setup:
-        if subprocess.run([config.setup], stdin=subprocess.DEVNULL).returncode != 0:
-            fail(f"cannot set up network {config.network}")
-        return
     if podman(config, "network", "exists", config.network).returncode != 0:
         created = podman(config, "network", "create", "--opt=isolate=strict", config.network)
         if created.returncode != 0:
@@ -218,37 +170,17 @@ def prepare(config, project, files):
         fail(f"preparation for {project} failed")
 
 
-def approve(config, wanted):
-    if not HASH.fullmatch(wanted):
-        fail("usage: chelly prepare approve HASH")
-    for pending in config.state.rglob("pending.tar"):
-        if digest(read_set(pending.read_bytes())) == wanted:
-            pending.replace(pending.with_name("approved.tar"))
-            print(f"chelly: approved {pending.parent.relative_to(config.state).as_posix()}", file=sys.stderr)
-            return
-    fail(f"no pending dependency files with hash {wanted}; run chelly again to see the current diff")
-
-
 def main(argv):
-    env = dict(os.environ)
-    config = Config(env)
-    os.environ.clear()
-    os.environ.update(env)
-    if argv[:2] == ["prepare", "approve"]:
-        approve(config, argv[2] if len(argv) == 3 else "")
-        return
-    if argv[:1] == ["run"]:
-        # 端末を閉じたときや外から止められたときも、finally で中継を消してから終わる。
-        for number in (signal.SIGTERM, signal.SIGHUP):
-            signal.signal(number, lambda received, _frame: sys.exit(128 + received))
-        checked = [(project, check(config, clone, project)) for clone, project in sources(config)]
-        if any(files is None for _, files in checked):
-            sys.exit(1)
-        for project, files in checked:
-            if files:
-                prepare(config, project, files)
-    os.execv(config.next, [config.next, *argv])
-
+    if argv:
+        fail("usage: chelly-prepare (run as a pre_run command of chelly)")
+    config = Config(os.environ)
+    # 端末を閉じたときや外から止められたときも、finally で中継を消してから終わる。
+    for number in (signal.SIGTERM, signal.SIGHUP):
+        signal.signal(number, lambda received, _frame: sys.exit(128 + received))
+    for clone, project in sources(config):
+        files = collect(config, clone)
+        if files:
+            prepare(config, project, files)
 
 if __name__ == "__main__":
     main(sys.argv[1:])

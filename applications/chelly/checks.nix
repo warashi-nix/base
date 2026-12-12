@@ -20,8 +20,6 @@ in
     logPath = "/tmp/chelly-egress.log";
   };
   chelly-prepare = pkgs.callPackage ./prepare/package.nix {
-    stateDirectory = "/tmp/chelly-prepare";
     workspaces = "/srv/chelly-workspaces";
-    next = "/bin/false";
   };
 }

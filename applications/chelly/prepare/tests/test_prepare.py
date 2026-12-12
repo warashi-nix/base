@@ -37,10 +37,6 @@ if "--label=chelly-prepare=prepare" in args:
     sys.exit(int(os.environ.get("PREPARE_STATUS", "0")))
 """
 
-FAKE_NEXT = """#!/bin/sh
-python3 -c 'import json, os, sys; json.dump({"args": sys.argv[1:], "mounts": os.environ.get("CHELLY_ADDITIONAL_MOUNTS"), "leaked": sorted(k for k in os.environ if k.startswith("CHELLY_PREPARE_"))}, open(os.environ["NEXT_LOG"], "w"))' "$@"
-"""
-
 
 class PrepareTest(unittest.TestCase):
     def setUp(self):
@@ -49,15 +45,10 @@ class PrepareTest(unittest.TestCase):
         self.temporary = tempfile.TemporaryDirectory(dir=test_tmp)
         self.root = Path(self.temporary.name)
         self.workspaces = self.root / "workspaces"
-        self.state = self.root / "state"
         self.podman = self.root / "podman"
         self.podman.write_text(FAKE_PODMAN)
         self.podman.chmod(0o755)
-        self.next = self.root / "next"
-        self.next.write_text(FAKE_NEXT)
-        self.next.chmod(0o755)
         self.podman_log = self.root / "podman.json"
-        self.next_log = self.root / "next.json"
         self.clone = self.make_clone("github.com/acme/app/main", {
             "flake.nix": "{ }\n",
             "flake.lock": "{}\n",
@@ -68,17 +59,13 @@ class PrepareTest(unittest.TestCase):
         self.env = {
             "PATH": os.environ["PATH"],
             "HOME": str(self.root / "home"),
-            "CHELLY_PREPARE_NEXT": str(self.next),
             "CHELLY_PREPARE_PODMAN": str(self.podman),
             "CHELLY_PREPARE_WORKSPACES": str(self.workspaces),
-            "CHELLY_PREPARE_STATE": str(self.state),
-            "CHELLY_PREPARE_MOUNTS": "claude-state:/home/user/.claude",
             "CHELLY_PREPARE_COLLECT": str(COLLECT),
             "CHELLY_PREPARE_SCRIPT": str(SCRIPT),
             "CHELLY_PREPARE_RUN_ARGS": "--volume=chelly-prepare-nix:/nix",
             "CHELLY_PREPARE_HOST_ARGS": "--log-driver=none",
             "PODMAN_LOG": str(self.podman_log),
-            "NEXT_LOG": str(self.next_log),
         }
 
     def tearDown(self):
@@ -96,9 +83,8 @@ class PrepareTest(unittest.TestCase):
         return clone
 
     def prepare(self, *args, cwd=None, extra_env=None):
-        for log in (self.podman_log, self.next_log):
-            if log.exists():
-                log.unlink()
+        if self.podman_log.exists():
+            self.podman_log.unlink()
         env = dict(self.env, **(extra_env or {}))
         return subprocess.run(
             ["python3", str(PREPARE), *args], env=env, cwd=cwd or self.clone,
@@ -110,133 +96,76 @@ class PrepareTest(unittest.TestCase):
             return []
         return [c for c in json.loads(self.podman_log.read_text()) if f"--label=chelly-prepare={label}" in c["args"]]
 
-    def launched(self):
-        return json.loads(self.next_log.read_text()) if self.next_log.exists() else None
+    def prepared_files(self):
+        [prep] = self.calls("prepare")
+        return sorted(tarfile.open(fileobj=io.BytesIO(bytes.fromhex(prep["stdin"]))).getnames())
 
-    def approve_pending(self, result):
-        line = next(l for l in result.stderr.splitlines() if "prepare approve" in l)
-        approved = self.prepare(*line.split("chelly ", 1)[1].split())
-        self.assertEqual(approved.returncode, 0, approved.stderr)
-
-    def test_non_run_subcommands_go_straight_to_chelly(self):
-        result = self.prepare("build")
-        self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(self.launched()["args"], ["build"])
-        self.assertEqual(self.calls("collect"), [])
-
-    def test_unapproved_dependency_files_stop_the_launch_with_their_diff(self):
+    def test_arguments_are_refused(self):
         result = self.prepare("run")
         self.assertEqual(result.returncode, 1)
-        self.assertIsNone(self.launched())
-        self.assertIn("+++ github.com/acme/app/flake.nix", result.stderr)
-        self.assertIn("chelly prepare approve ", result.stderr)
-        self.assertEqual(result.stdout, "")
+        self.assertEqual(self.calls("collect"), [])
 
     def test_collector_has_no_network_and_reads_the_clone_read_only(self):
-        self.prepare("run")
+        self.prepare()
         [collect] = self.calls("collect")
         self.assertIn("--network=none", collect["args"])
         self.assertIn(f"--volume={self.clone}:/src:ro", collect["args"])
 
     def test_host_arguments_apply_to_both_containers(self):
-        self.approve_pending(self.prepare("run"))
-        self.prepare("run")
+        self.prepare()
         self.assertIn("--log-driver=none", self.calls("collect")[0]["args"])
         self.assertIn("--log-driver=none", self.calls("prepare")[0]["args"])
 
-    def test_only_tracked_dependency_files_are_collected(self):
+    def test_only_tracked_dependency_files_are_prepared(self):
         (self.clone / "untracked.nix").write_text("{ }\n")
-        result = self.prepare("run")
-        self.assertIn("sub/default.nix", result.stderr)
-        self.assertIn("go.mod", result.stderr)
-        self.assertNotIn("main.go", result.stderr)
-        self.assertNotIn("untracked.nix", result.stderr)
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_files(), ["flake.lock", "flake.nix", "go.mod", "sub/default.nix"])
 
-    def test_approved_files_are_handed_to_the_preparation_then_chelly_starts(self):
-        self.approve_pending(self.prepare("run"))
-        result = self.prepare("run", "--", "claude")
+    def test_collected_files_are_handed_to_the_preparation_script(self):
+        result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         [prep] = self.calls("prepare")
         self.assertIn("--volume=chelly-prepare-nix:/nix", prep["args"])
         self.assertEqual(prep["args"][prep["args"].index("-c") + 1], SCRIPT.read_text())
-        names = tarfile.open(fileobj=io.BytesIO(bytes.fromhex(prep["stdin"]))).getnames()
-        self.assertEqual(sorted(names), ["flake.lock", "flake.nix", "go.mod", "sub/default.nix"])
-        self.assertEqual(self.launched()["args"], ["run", "--", "claude"])
-        self.assertEqual(self.launched()["leaked"], [])
 
     def test_preparation_never_sees_the_clone_or_credentials(self):
-        self.approve_pending(self.prepare("run"))
-        self.prepare("run")
+        self.prepare()
         [prep] = self.calls("prepare")
         joined = " ".join(prep["args"])
         self.assertNotIn(str(self.clone), joined)
         self.assertNotIn("claude-state", joined)
         self.assertNotIn("--env-file", joined)
 
-    def test_changed_files_after_approval_show_only_the_change(self):
-        self.approve_pending(self.prepare("run"))
-        (self.clone / "flake.lock").write_text('{"changed": true}\n')
-        result = self.prepare("run")
-        self.assertEqual(result.returncode, 1)
-        self.assertIn('+{"changed": true}', result.stderr)
-        self.assertNotIn("+++ github.com/acme/app/flake.nix", result.stderr)
-        self.assertIsNone(self.launched())
-
-    def test_approval_is_shared_by_clones_of_the_same_project(self):
-        self.approve_pending(self.prepare("run"))
-        other = self.make_clone("github.com/acme/app/feature", {
-            name: (self.clone / name).read_text()
-            for name in ["flake.nix", "flake.lock", "go.mod", "sub/default.nix", "src/main.go"]
-        })
-        result = self.prepare("run", cwd=other)
-        self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_approve_rejects_a_hash_that_is_not_pending(self):
-        self.prepare("run")
-        result = self.prepare("prepare", "approve", "0" * 64)
-        self.assertEqual(result.returncode, 1)
-        self.assertFalse(list(self.state.rglob("approved.tar")))
-
-    def test_files_changed_after_the_diff_are_not_approved(self):
-        first = self.prepare("run")
-        (self.clone / "flake.nix").write_text("{ evil = 1; }\n")
-        self.prepare("run")
-        stale = next(l for l in first.stderr.splitlines() if "prepare approve" in l)
-        result = self.prepare(*stale.split("chelly ", 1)[1].split())
-        self.assertEqual(result.returncode, 1)
-
     def test_handoff_clones_mounted_into_ghq_are_prepared_too(self):
         other = self.make_clone("github.com/acme/lib/topic", {"package-lock.json": "{}\n"})
         mounts = f"claude-state:/home/user/.claude,{other}:/home/warashi/ghq/github.com/acme/lib"
-        result = self.prepare("run", extra_env={"CHELLY_ADDITIONAL_MOUNTS": mounts})
-        self.assertIn("+++ github.com/acme/lib/package-lock.json", result.stderr)
-        self.assertIn("+++ github.com/acme/app/flake.nix", result.stderr)
+        result = self.prepare(extra_env={"CHELLY_RUN_MOUNTS": mounts})
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(len(self.calls("prepare")), 2)
 
     def test_directories_outside_a_clone_skip_preparation(self):
         outside = self.workspaces / "scratch"
         outside.mkdir()
-        result = self.prepare("run", cwd=outside)
+        result = self.prepare(cwd=outside)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls("collect"), [])
 
     def test_clone_without_dependency_files_skips_preparation(self):
         bare = self.make_clone("github.com/acme/docs/main", {"README.md": "x\n"})
-        result = self.prepare("run", cwd=bare)
+        result = self.prepare(cwd=bare)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls("prepare"), [])
 
-    def test_failed_preparation_stops_the_launch(self):
-        self.approve_pending(self.prepare("run"))
-        result = self.prepare("run", extra_env={"PREPARE_STATUS": "3"})
+    def test_failed_preparation_fails_the_hook(self):
+        result = self.prepare(extra_env={"PREPARE_STATUS": "3"})
         self.assertEqual(result.returncode, 1)
-        self.assertIsNone(self.launched())
 
     def relayed(self):
         token = self.root / "token"
         token.write_text("secret-token\n")
-        self.approve_pending(self.prepare("run"))
         extra = {"CHELLY_PREPARE_NPM_TOKEN_FILE": str(token), "CHELLY_PREPARE_NPM_HOST": "npm.pkg.github.com"}
-        return self.prepare("run", extra_env=extra)
+        return self.prepare(extra_env=extra)
 
     def test_private_npm_registry_is_relayed_without_handing_the_token_to_the_preparation(self):
         result = self.relayed()
@@ -272,10 +201,9 @@ class PrepareTest(unittest.TestCase):
     def test_relay_is_removed_when_the_launch_is_terminated(self):
         token = self.root / "token"
         token.write_text("secret-token\n")
-        self.approve_pending(self.prepare("run"))
         started = self.root / "started"
         env = dict(self.env, CHELLY_PREPARE_NPM_TOKEN_FILE=str(token), PREPARE_SLEEP=str(started))
-        process = subprocess.Popen(["python3", str(PREPARE), "run"], env=env, cwd=self.clone,
+        process = subprocess.Popen(["python3", str(PREPARE)], env=env, cwd=self.clone,
                                    stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
         deadline = time.time() + 10
         while not started.exists() and time.time() < deadline:
@@ -286,49 +214,28 @@ class PrepareTest(unittest.TestCase):
         [relay] = [c for c in calls if "--label=chelly-prepare=relay" in c["args"]]
         name = next(a.removeprefix("--name=") for a in relay["args"] if a.startswith("--name="))
         self.assertIn(["rm", "--force", "--time=0", name], [c["args"] for c in calls])
-        self.assertIsNone(self.launched())
 
     def test_preparation_runs_on_the_isolated_network_without_a_relay_too(self):
-        self.approve_pending(self.prepare("run"))
-        self.prepare("run")
+        self.prepare()
         [prep] = self.calls("prepare")
         self.assertIn("--network=chelly-prepare", prep["args"])
 
-    def egress_env(self, status=0):
-        setup = self.root / "setup"
-        setup.write_text(f"""#!/bin/sh
-python3 -c 'import json, os; log = os.environ["PODMAN_LOG"]; calls = json.load(open(log)) if os.path.exists(log) else []; calls.append({{"args": ["setup"]}}); json.dump(calls, open(log, "w"))'
-exit {status}
-""")
-        setup.chmod(0o755)
+    def egress_env(self):
         return {
             "CHELLY_PREPARE_NETWORK": "chelly-egress-prepare",
-            "CHELLY_PREPARE_SETUP": str(setup),
             "CHELLY_PREPARE_RELAY_NETWORKS": "chelly-egress",
         }
 
-    def test_configured_network_is_set_up_by_its_owner_before_the_preparation(self):
-        self.approve_pending(self.prepare("run"))
-        result = self.prepare("run", extra_env=self.egress_env())
+    def test_preparation_joins_the_configured_network(self):
+        result = self.prepare(extra_env=self.egress_env())
         self.assertEqual(result.returncode, 0, result.stderr)
-        args = [c["args"] for c in json.loads(self.podman_log.read_text())]
         [prep] = self.calls("prepare")
-        self.assertLess(args.index(["setup"]), args.index(prep["args"]))
         self.assertIn("--network=chelly-egress-prepare", prep["args"])
-        self.assertFalse(any(a[:2] == ["network", "create"] for a in args))
-
-    def test_failed_network_setup_stops_the_launch(self):
-        self.approve_pending(self.prepare("run"))
-        result = self.prepare("run", extra_env=self.egress_env(status=1))
-        self.assertEqual(result.returncode, 1)
-        self.assertEqual(self.calls("prepare"), [])
-        self.assertIsNone(self.launched())
 
     def test_relay_reaches_its_upstream_through_the_configured_networks(self):
         token = self.root / "token"
         token.write_text("secret-token\n")
-        self.approve_pending(self.prepare("run"))
-        self.prepare("run", extra_env=dict(self.egress_env(), CHELLY_PREPARE_NPM_TOKEN_FILE=str(token)))
+        self.prepare(extra_env=dict(self.egress_env(), CHELLY_PREPARE_NPM_TOKEN_FILE=str(token)))
         [relay] = self.calls("relay")
         [prep] = self.calls("prepare")
         networks = lambda call: [a for a in call["args"] if a.startswith("--network=")]
@@ -338,14 +245,9 @@ exit {status}
     def test_symlinks_are_not_collected(self):
         (self.clone / "link.nix").symlink_to("/etc/passwd")
         subprocess.run(["git", "-C", str(self.clone), "add", "link.nix"], check=True)
-        result = self.prepare("run")
-        self.assertNotIn("link.nix", result.stderr)
-
-    def test_state_is_written_only_under_the_state_directory(self):
-        self.approve_pending(self.prepare("run"))
-        approved = list(self.state.rglob("approved.tar"))
-        self.assertEqual([p.relative_to(self.state).parent.as_posix() for p in approved], ["github.com/acme/app"])
-
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertNotIn("link.nix", self.prepared_files())
 
 class PrepareScriptTest(unittest.TestCase):
     def setUp(self):

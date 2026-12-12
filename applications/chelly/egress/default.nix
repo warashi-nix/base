@@ -232,7 +232,6 @@ in
       runtime_options.podman.run = proxyEnv noProxy;
       prepare.network = mkIf cfg.prepare.enable {
         name = "chelly-egress-prepare";
-        inherit setup;
         relayNetworks = [ external ];
         runArgs = proxyEnv (concatStringsSep "," localNames);
       };

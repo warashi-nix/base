@@ -85,6 +85,11 @@ let
     };
   };
   darwinEgressSetup = darwinChellyHome.warashi.chelly.egress.package;
+  # test-mac-host.nix は egress と prepare を有効にしている。egress の setup が network を作ってから準備する。
+  darwinPreRun = [
+    [ (lib.getExe darwinEgressSetup) ]
+    [ (lib.getExe darwinChellyHome.warashi.chelly.prepare.package) ]
+  ];
   # 生成した config.toml を本体に読ませ、key の綴りと profile の形を確かめる。
   linuxEgressChellyHome = chellyHomeConfig {
     pkgs = linuxPkgs;
@@ -192,10 +197,10 @@ let
     test-mac-dedicated-passes-handoff-and-workspaces-as-settings = {
       expr =
         let
-          inherit (darwinChellyHome.warashi.chelly) settings runEntry;
+          inherit (darwinChellyHome.warashi.chelly) settings package;
         in
         {
-          exec = lib.hasInfix (builtins.unsafeDiscardStringContext "exec ${runEntry} \"$@\"") (findWrapper darwinChellyHome)
+          exec = lib.hasInfix (builtins.unsafeDiscardStringContext "exec ${lib.getExe' package "chelly"} \"$@\"") (findWrapper darwinChellyHome)
           .script.text;
           inherit (settings) handoff_root handoff_ghq_root handoff_session_directory;
           web = settings.workspaces.web.additional_mounts;
@@ -214,16 +219,16 @@ let
     };
     test-dedicated-starts-chelly-without-preparation-by-default = {
       expr = {
-        entry = lib.hasSuffix "/bin/chelly" linuxRemoteChellyHome.warashi.chelly.runEntry;
+        preRun = linuxRemoteChellyHome.warashi.chelly.settings.profiles.default.pre_run;
         cache = lib.filter (lib.hasInfix "chelly-prepare") linuxRemoteChellyHome.warashi.chelly.settings.additional_mounts;
       };
       expected = {
-        entry = true;
+        preRun = [ ];
         cache = [ ];
       };
     };
-    # 準備は handoff clone を集めた後、本体の直前に挟み、agent には準備の cache だけを read-only で見せる。
-    # 承認は VM に共有しない state に置く。
+    # 準備は agent の profile の pre_run で走り、agent には準備の cache だけを read-only で見せる。
+    # clone の網を使う handoff の profile では走らせない。
     test-mac-dedicated-prepares-before-chelly-when-enabled = {
       expr =
         let
@@ -232,29 +237,27 @@ let
             hostHomeModule = ./test-mac-host.nix;
             extraModules = [ { warashi.chelly.prepare.enable = true; } ];
           };
-          inherit (home.warashi.chelly) runEntry settings runtime_options;
+          inherit (home.warashi.chelly) settings runtime_options;
           inherit (home.warashi.chelly.prepare) package;
-          installs = text: lib.hasInfix text package.installPhase;
         in
         {
-          entry = runEntry == lib.getExe package;
+          preRun = lib.mapAttrs (_: profile: profile.pre_run or [ ]) settings.profiles;
           cache = lib.filter (lib.hasInfix "chelly-prepare") settings.additional_mounts;
           env = lib.filter (lib.hasPrefix "--env=CHELLY_PREPARE_") runtime_options.podman.run;
-          state = installs "CHELLY_PREPARE_STATE ${home.xdg.stateHome}/chelly-prepare";
-          sharedState = lib.hasPrefix "${home.xdg.dataHome}/chelly" "${home.xdg.stateHome}/chelly-prepare";
-          next = installs "CHELLY_PREPARE_NEXT ${builtins.unsafeDiscardStringContext (lib.getExe' home.warashi.chelly.package "chelly")}";
           agentState = lib.filter (
             arg:
             lib.hasInfix "claude-state" arg || lib.hasPrefix "--env-file" arg || lib.hasInfix "workspaces" arg
           ) package.runArgs;
         };
       expected = {
-        entry = true;
+        preRun = {
+          default = darwinPreRun;
+          handoff = [ ];
+          restricted = darwinPreRun;
+          web = darwinPreRun;
+        };
         cache = [ "chelly-prepare-cache:/home/warashi/.cache/chelly-prepare:ro" ];
         env = [ "--env=CHELLY_PREPARE_CACHE=/home/warashi/.cache/chelly-prepare" ];
-        state = true;
-        sharedState = false;
-        next = true;
         agentState = [ ];
       };
     };
@@ -333,14 +336,17 @@ let
         in
         {
           inherit (home.warashi.chelly.prepare.package) hostArgs;
-          entry = home.warashi.chelly.runEntry == lib.getExe home.warashi.chelly.prepare.package;
+          preRun =
+            home.warashi.chelly.settings.profiles.default.pre_run == [
+              [ (lib.getExe home.warashi.chelly.prepare.package) ]
+            ];
         };
       expected = {
         hostArgs = [
           "--oom-score-adj=1000"
           "--log-driver=none"
         ];
-        entry = true;
+        preRun = true;
       };
     };
     test-dedicated-leaves-egress-open-by-default = {
@@ -388,7 +394,7 @@ let
           restricted = [ "--network=chelly-egress-restricted" ];
           web = [ "--network=chelly-egress-web" ];
         };
-        preRun = [ [ [ (lib.getExe darwinEgressSetup) ] ] ];
+        preRun = [ darwinPreRun ];
         setup = lib.getExe darwinEgressSetup;
         containerCmd = "podman";
         proxy = [ "--env=HTTPS_PROXY=http://chelly-egress-proxy:3128" ];
@@ -399,7 +405,8 @@ let
       };
     };
     # 準備も agent と同じく internal network に置き、外へは proxy だけを通す。
-    # network と proxy は egress の入口が用意し、token を持つ中継だけが上流へ出る network にもつながる。
+    # network と proxy は pre_run の先に走る egress の setup が用意し、token を持つ中継だけが上流へ出る
+    # network にもつながる。
     test-mac-egress-puts-the-preparation-behind-the-proxy-when-both-are-enabled = {
       expr =
         let
@@ -420,14 +427,18 @@ let
         in
         {
           network = installs "CHELLY_PREPARE_NETWORK chelly-egress-prepare";
-          setup = installs "CHELLY_PREPARE_SETUP ${builtins.unsafeDiscardStringContext (lib.getExe' egress.package "chelly-egress-setup")}";
+          order =
+            (prepared true).settings.profiles.default.pre_run == [
+              [ (lib.getExe egress.package) ]
+              [ (lib.getExe prepare.package) ]
+            ];
           relay = prepare.network.relayNetworks;
           proxy = lib.filter (lib.hasPrefix "--env=HTTPS_PROXY=") prepare.package.runArgs;
           withoutEgress = (prepared false).prepare.network.name;
         };
       expected = {
         network = true;
-        setup = true;
+        order = true;
         relay = [ "chelly-egress" ];
         proxy = [ "--env=HTTPS_PROXY=http://chelly-egress-proxy:3128" ];
         withoutEgress = "chelly-prepare";
