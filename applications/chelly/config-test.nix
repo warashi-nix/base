@@ -349,6 +349,10 @@ let
         preRun = true;
       };
     };
+    test-dedicated-abbreviates-the-web-run = {
+      expr = linuxRemoteChellyHome.programs.fish.shellAbbrs.chelly-web;
+      expected = "chelly run --profile web --workspace web";
+    };
     test-dedicated-leaves-egress-open-by-default = {
       expr = lib.mapAttrs (
         _: profile: profile.run_args
@@ -356,6 +360,7 @@ let
       expected = {
         default = [ ];
         handoff = [ "--network=none" ];
+        web = [ ];
       };
     };
     # agent の profile はどれも egress の網に入り、起動前に網と proxy を用意する。

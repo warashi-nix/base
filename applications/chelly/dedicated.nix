@@ -105,8 +105,14 @@ in
   config = mkIf cfg.enable {
     sops.secrets.chelly-agent-dotenv = { };
 
+    # 網の profile と managed settings の workspace は片方だけでは web にならない。
+    programs.fish.shellAbbrs.chelly-web = "chelly run --profile web --workspace web";
     warashi.chelly = {
-      agentProfiles.default = [ ];
+      agentProfiles = {
+        default = [ ];
+        # WebFetch と WebSearch を許す managed settings は workspaces.web で mount する。
+        web = [ ];
+      };
       settings.profiles =
         mapAttrs (_: runArgs: {
           run_args = runArgs;
