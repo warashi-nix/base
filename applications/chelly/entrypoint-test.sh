@@ -304,6 +304,32 @@ AGENT
 	expect_output "${case_dir}/stderr" ""
 }
 
+run_session_case() {
+	name="$1"
+	expected_stdout="$2"
+	shift 2
+	case_dir="${work}/session-${name}"
+	mkdir -p "${case_dir}/bin" "${case_dir}/home"
+	cat >"${case_dir}/bin/agent" <<'AGENT'
+#!/bin/sh
+printf 'CLAUDE_CODE_SESSION_NAME=[%s]\n' "${CLAUDE_CODE_SESSION_NAME:-}"
+AGENT
+	printf '#!/bin/sh\n' >"${case_dir}/bin/nix"
+	chmod +x "${case_dir}/bin/agent" "${case_dir}/bin/nix"
+	(
+		cd "${case_dir}"
+		env HOME="${case_dir}/home" PATH="${case_dir}/bin:${PATH}" "$@" "${entrypoint}" agent
+	) >"${case_dir}/stdout" 2>"${case_dir}/stderr"
+	expect_output "${case_dir}/stdout" "${expected_stdout}"
+	expect_output "${case_dir}/stderr" ""
+}
+
+run_session_case from-chelly "CLAUDE_CODE_SESSION_NAME=[repo / fix (chelly)]" \
+	"CHELLY_SESSION_NAME=repo / fix (chelly)"
+run_session_case explicit "CLAUDE_CODE_SESSION_NAME=[mine]" \
+	"CHELLY_SESSION_NAME=repo / fix" CLAUDE_CODE_SESSION_NAME=mine
+run_session_case unset "CLAUDE_CODE_SESSION_NAME=[]"
+
 run_prepare_case all "NIX_CONFIG=[extra-substituters = file://@CACHE@/nix?priority=10
 extra-trusted-public-keys = chelly-prepare-1:pub]
 npm_config_cache=[@CACHE@/npm] prefer_offline=[true]

@@ -405,6 +405,11 @@ if [ -n "${CHELLY_AGENT_CONFIG:-}" ]; then
   "$(dirname "$0")/chelly-apply-agent-config" "${CHELLY_AGENT_CONFIG}" || exit 1
 fi
 
+# chelly run が付けた session 名を Claude Code の session 名にする。明示した名前は上書きしない。
+if [ -n "${CHELLY_SESSION_NAME:-}" ] && [ -z "${CLAUDE_CODE_SESSION_NAME:-}" ]; then
+  export CLAUDE_CODE_SESSION_NAME="${CHELLY_SESSION_NAME}"
+fi
+
 # nix の profile 実体は home 側にあってコンテナごとに消えるため、
 # インストーラは実質毎回走る。store は /nix の named volume に残っているので、追加されるのは差分だけ。
 # flock で直列化しているのは、volume を共有する複数コンテナが同時に起動したときに
