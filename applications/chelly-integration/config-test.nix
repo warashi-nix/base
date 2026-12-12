@@ -27,7 +27,6 @@ let
               handoffRepos = stub { };
               handoffSessionRepo = stub null;
             };
-            emacs.agentelHandoffDirectory = stub null;
           };
         }
         module
@@ -50,14 +49,12 @@ let
             handoffRepos
             handoffSessionRepo
             ;
-          emacs = w.emacs.agentelHandoffDirectory;
         };
       expected = {
         claudeBundle = "claude-bundle";
         claudeExtraSettings = "claude-extra-settings";
         handoffRepos."github.com/example/notes" = "brainium";
         handoffSessionRepo = "github.com/example/notes";
-        emacs = "/workspaces/github.com/example/notes/brainium/";
       };
     };
     # extraSettingsSources は秘密情報を含みうるので、無いときは activation で重ねる手順ごと入れない。

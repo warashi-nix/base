@@ -468,35 +468,6 @@ custom.el で導出値を直接上書きしたときに順序が絡むため。
 #+end_src
 
 * AI
-** agentel
-Claude を ACP v2 でつなぐのは、workflow の進捗が v2 でしか届かないため。
-
-#+begin_src emacs-lisp
-(setup (:package agentel)
-  (:global-keymap "C-c a" #'agentel-list)
-  (:opt agentel-command-prefix #'warashi-agentel-command-prefix
-        agentel-acp-v2-agents '(claude))
-  (:with-hook agentel-chat-mode-hook
-    (:hook agentel-focus-mode)
-    (:hook (lambda ()
-             (when default-input-method
-               (activate-input-method default-input-method))))))
-#+end_src
-
-*** 起動コマンド
-#+begin_src emacs-lisp
-;; マクロ展開は byte-compile 時に走るので、compile 時にも読ませる。
-(eval-when-compile (require 'warashi-agentel))
-(setup (:package warashi-agentel)
-  (:require warashi-agentel))
-
-(warashi-agentel-define-claude-variants
- (haiku-medium  "haiku"  "medium")
- (sonnet-medium "sonnet" "medium")
- (opus-medium   "opus"   "medium")
- (fable-medium  "fable"  "medium"))
-#+end_src
-
 ** promptpane
 #+begin_src emacs-lisp
 (setup (:package warashi-promptpane)
@@ -642,8 +613,6 @@ fish が起動して入力が遅れ、その間は C-g でも抜けられない�
   (:opt project-switch-commands '((consult-fd "Find file" ?f)
                                   (consult-project-buffer "Switch buffer" ?b)
                                   (consult-ripgrep "Ripgrep" ?r)
-                                  (warashi-agentel-project-switch "Agent" ?a)
-                                  (warashi-agentel-project-switch-web "Agent (web)" ?w)
                                   (magit-project-status "Magit status" ?g)
                                   (project-eshell "Eshell" ?e)
                                   (project-dired "Dired" ?d)

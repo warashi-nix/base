@@ -1,2 +1,0 @@
-(warashi-agentel :fetcher github
-                 :repo "warashi-nix/base")

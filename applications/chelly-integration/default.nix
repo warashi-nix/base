@@ -1,6 +1,6 @@
 { config, lib, ... }:
 let
-  inherit (config.warashi) brainium chelly claude;
+  inherit (config.warashi) brainium claude;
 in
 {
   config = lib.mkMerge [
@@ -15,7 +15,6 @@ in
         handoffRepos.${brainium.repository} = "brainium";
         handoffSessionRepo = brainium.repository;
       };
-      warashi.emacs.agentelHandoffDirectory = "${chelly.workspaces}/${brainium.repository}/brainium/";
     })
   ];
 }

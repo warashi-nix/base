@@ -54,7 +54,6 @@
           localPackages = [
             "sekken"
             "spectreshell"
-            "warashi-agentel"
             "warashi-attach-layout"
             "warashi-chelly-workspace"
             "warashi-fish-completion"
@@ -67,9 +66,6 @@
             "warashi-early-init"
           ];
           inputOverrides = {
-            warashi-agentel = _: _: {
-              src = ./packages/warashi-agentel;
-            };
             warashi-attach-layout = _: _: {
               src = ./packages/warashi-attach-layout;
             };
@@ -212,7 +208,7 @@
             config.allowUnfree = true;
           };
           # テストは twist がビルドした env の Emacs で走らせる。
-          # 契約テストは agentel などの上流を本物として require するので、
+          # 契約テストは上流のパッケージを本物として require するので、
           # 素の Emacs では成立しない。env は host 構成がどのみちビルドする
           # ものなので、CI 上の追加コストはほぼ無い。
           emacs = packages.${system}.default;
