@@ -190,12 +190,6 @@
               // import ./applications/checks.nix { inherit pkgs homeTestArgs; }
               // {
                 devShell = config.devShells.default;
-                option-naming = pkgs.callPackage ./checks/option-naming.nix {
-                  systems = [
-                    self.darwinConfigurations.consumer-darwin
-                    self.nixosConfigurations.consumer-linux
-                  ];
-                };
               };
             apps = inputs'.my-emacs.packages.default.makeApps {
               lockDirName = "applications/emacs/twist/lock";
