@@ -503,8 +503,6 @@ custom.el で導出値を直接上書きしたときに順序が絡むため。
 #+end_src
 
 *** 同じ repository の作業場所へ移る
-移った先で Magit ではなく eshell を開くのは、専用 clone は別ユーザーの所有で
-Magit では開けないため。
 
 #+begin_src emacs-lisp
 (setup (:package warashi-project-workspace)
@@ -620,15 +618,11 @@ fish が起動して入力が遅れ、その間は C-g でも抜けられない�
 #+end_src
 
 *** 作業場所ごとの project 名
-素の project 名を使わないのは、専用 clone では handoff 名だけになって別 repo の
-同名 handoff と buffer が衝突し、git-wit の worktree では ID 由来で作業を読み取れないため。
+素の project 名を使わないのは、git-wit の worktree では ID 由来で作業を読み取れないため。
 
 #+begin_src emacs-lisp
-(setup (:package warashi-chelly-workspace
-                 warashi-git-wit)
-  (:require warashi-chelly-workspace
-            warashi-git-wit)
-  (warashi-chelly-workspace-install-project-name)
+(setup (:package warashi-git-wit)
+  (:require warashi-git-wit)
   (warashi-git-wit-install-project-name))
 #+end_src
 

@@ -55,7 +55,6 @@
             "sekken"
             "spectreshell"
             "warashi-attach-layout"
-            "warashi-chelly-workspace"
             "warashi-fish-completion"
             "warashi-git-wit"
             "warashi-pkm-capture"
@@ -68,9 +67,6 @@
           inputOverrides = {
             warashi-attach-layout = _: _: {
               src = ./packages/warashi-attach-layout;
-            };
-            warashi-chelly-workspace = _: _: {
-              src = ./packages/warashi-chelly-workspace;
             };
             warashi-fish-completion = _: _: {
               src = ./packages/warashi-fish-completion;
