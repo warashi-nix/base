@@ -36,6 +36,26 @@
         "type": "github"
       }
     },
+    "brainium-tools": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1797162587,
+        "narHash": "sha256-YJgSQ/12wX5pJ8hwy90/3/XTyd0S+kUNZd6YOS7QgLA=",
+        "owner": "Warashi",
+        "repo": "brainium-tools",
+        "rev": "9a928cc0b9280bb0295c59096154bfd5ee0375d7",
+        "type": "github"
+      },
+      "original": {
+        "owner": "Warashi",
+        "repo": "brainium-tools",
+        "type": "github"
+      }
+    },
     "chelly": {
       "inputs": {
         "flake-parts": [
@@ -1107,6 +1127,7 @@
     "root": {
       "inputs": {
         "agent-skills": "agent-skills",
+        "brainium-tools": "brainium-tools",
         "chelly": "chelly",
         "darwin": "darwin",
         "devshell": "devshell",

@@ -7,6 +7,10 @@
         nixpkgs.follows = "nixpkgs";
       };
     };
+    brainium-tools = {
+      url = "github:Warashi/brainium-tools";
+      inputs.nixpkgs.follows = "nixpkgs";
+    };
     chelly = {
       url = "github:Warashi/chelly";
       inputs = {
