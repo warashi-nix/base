@@ -1,9 +1,12 @@
 #!/usr/bin/env python3
 """brainium の :handoff: 付き TODO のうち、本人がまだ取り込んでいないものを列挙する。
 
+task は tasks/events/ のイベントログがあればそこから、無ければ tasks.org から読む。
+
 usage: brainium-handoff-pending REPO NAME
 """
 
+import json
 import os
 import re
 import subprocess
@@ -15,6 +18,7 @@ OPEN = {"TODO", "WIP"}
 KEYWORDS = OPEN | {"DONE", "CANCELLED"}
 TAG = "handoff"
 MAX_BLOB = 4 * 1024 * 1024
+EVENTS = "tasks/events"
 MAX_ITEMS = 20
 MAX_TITLE = 200
 
@@ -88,18 +92,80 @@ def agent_git(gitdir, *args):
     return result.stdout
 
 
+def parse_event(line):
+    event = json.loads(line)
+    if not (
+        isinstance(event, dict)
+        and isinstance(event.get("t"), str)
+        and isinstance(event.get("k"), str)
+        and isinstance(event.get("v", ""), str)
+        and all(type(event.get(n, 0)) is int for n in ("w", "c"))
+    ):
+        raise ValueError("イベントの形が違う")
+    return event
+
+
+def parse_events(text):
+    """改行で終わっていない末尾の行は書きかけとみなして読まない。"""
+    text = text[: text.rfind("\n") + 1]
+    return [parse_event(line) for line in text.splitlines() if line]
+
+
+def fold(events):
+    """キーごとに時計 (w, c) の後のもの、同じなら値の大きいものを採る。tasklog と同じ規則。"""
+    latest = {}
+    for e in events:
+        key = (e["t"], e["k"])
+        stamp = (e.get("w", 0), e.get("c", 0), e.get("v", ""))
+        if key not in latest or stamp > latest[key]:
+            latest[key] = stamp
+    tasks = {}
+    for (task, key), (_, _, value) in latest.items():
+        if value:
+            tasks.setdefault(task, {})[key] = value
+    return tasks
+
+
+def agent_blob(gitdir, spec, label):
+    size = int(agent_git(gitdir, "cat-file", "-s", "--end-of-options", spec))
+    if size > MAX_BLOB:
+        raise Unverifiable(f"専用 clone の {label} が大きすぎる ({size} bytes)")
+    return agent_git(gitdir, "cat-file", "blob", "--end-of-options", spec).decode(
+        "utf-8", "replace"
+    )
+
+
+def agent_log_files(gitdir, head):
+    listing = agent_git(gitdir, "ls-tree", "-z", "--end-of-options", head, f"{EVENTS}/")
+    files = []
+    for entry in listing.decode("utf-8", "replace").split("\0"):
+        meta, _, path = entry.partition("\t")
+        if meta.split(" ")[1:2] == ["blob"] and path.endswith(".jsonl"):
+            files.append(path)
+    return files
+
+
 def agent_tasks(workspace):
+    """(イベントを畳んだ task, tasks.org の本文) のどちらかを返す。"""
     gitdir = Path(workspace) / ".git"
     if not gitdir.is_dir():
         raise Unverifiable(f"{workspace} に clone が無い")
     head = agent_git(gitdir, "rev-parse", "--verify", "--end-of-options", "HEAD^{commit}")
-    spec = f"{head.decode().strip()}:tasks.org"
-    size = int(agent_git(gitdir, "cat-file", "-s", "--end-of-options", spec))
-    if size > MAX_BLOB:
-        raise Unverifiable(f"専用 clone の tasks.org が大きすぎる ({size} bytes)")
-    return agent_git(gitdir, "cat-file", "blob", "--end-of-options", spec).decode(
-        "utf-8", "replace"
-    )
+    head = head.decode().strip()
+    files = agent_log_files(gitdir, head)
+    if files:
+        events = []
+        for path in files:
+            events += parse_events(agent_blob(gitdir, f"{head}:{path}", path))
+        return fold(events), None
+    return None, agent_blob(gitdir, f"{head}:tasks.org", "tasks.org")
+
+
+def owner_events(repo):
+    events = []
+    for path in sorted((Path(repo) / EVENTS).glob("*.jsonl")):
+        events += parse_events(path.read_text(encoding="utf-8", errors="replace"))
+    return events
 
 
 def read_optional(path):
@@ -120,9 +186,22 @@ def pending(repo, name):
     known = titles(base_tasks)
     for owned in ("tasks.org", "tasks.org_archive"):
         known |= titles(read_optional(Path(repo) / owned))
+    owned_events = owner_events(repo)
+    known |= {" ".join(e.get("v", "").split()) for e in owned_events if e["k"] == "title"}
+    owned_ids = {e["t"] for e in owned_events}
 
-    found = [("取り込み前", t) for t in requests(agent_tasks(workspace)) if t not in known]
-    return list(dict.fromkeys(found))
+    tasks, org = agent_tasks(workspace)
+    if tasks is None:
+        found = [t for t in requests(org) if t not in known]
+    else:
+        found = [
+            " ".join(fields.get("title", "").split())
+            for task, fields in tasks.items()
+            if task not in owned_ids
+            and fields.get("state") in OPEN
+            and fields.get(f"tag:{TAG}")
+        ]
+    return list(dict.fromkeys(("取り込み前", t) for t in found))
 
 
 def clean(title):

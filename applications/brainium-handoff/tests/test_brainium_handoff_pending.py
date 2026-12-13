@@ -1,3 +1,4 @@
+import json
 import os
 import subprocess
 import sys
@@ -14,6 +15,18 @@ TASKS = """\
 ** TODO 前からある依頼 :handoff:
 """
 PROCESSED = TASKS.replace("TODO 前から", "DONE 前から")
+
+
+def event(task, key, value, wall, count=0):
+    return json.dumps({"t": task, "k": key, "v": value, "w": wall, "c": count}, ensure_ascii=False)
+
+
+def request(task, title, wall=1, state="TODO"):
+    return [
+        event(task, "title", title, wall),
+        event(task, "state", state, wall),
+        event(task, "tag:handoff", "t", wall),
+    ]
 
 
 class PendingTest(unittest.TestCase):
@@ -69,6 +82,15 @@ class PendingTest(unittest.TestCase):
 
     def agent_writes(self, text):
         self.write(self.clone, "tasks.org", text)
+        self.commit(self.clone, "agent work")
+
+    def write_events(self, repo, lines, name="2026-W50.jsonl"):
+        events = repo / "tasks" / "events"
+        events.mkdir(parents=True, exist_ok=True)
+        (events / name).write_text("".join(line + "\n" for line in lines))
+
+    def agent_logs(self, lines, name="2026-W50.jsonl"):
+        self.write_events(self.clone, lines, name)
         self.commit(self.clone, "agent work")
 
     def pending(self, name="brainium", env=None):
@@ -192,6 +214,57 @@ class PendingTest(unittest.TestCase):
         ).stdout.strip()
         self.git("-C", self.clone, "replace", real, fake)
         self.assertPending("- 取り込み前: 鍵を替える")
+
+    def test_open_request_in_agent_events_is_pending(self):
+        self.agent_logs(request("a", "鍵を替える") + [event("b", "title", "ただの task", 1)])
+        self.assertPending("- 取り込み前: 鍵を替える")
+
+    def test_request_known_to_owner_events_is_not_pending(self):
+        self.agent_logs(request("a", "鍵を替える"))
+        self.write_events(self.owner, [event("a", "title", "別の見出しに直した", 2)])
+        self.assertNothingPending()
+
+    def test_later_event_wins_regardless_of_line_order(self):
+        for later in (event("a", "state", "DONE", 2), event("a", "tag:handoff", "", 2)):
+            with self.subTest(later=later):
+                self.agent_logs([later] + request("a", "鍵を替える"))
+                self.assertNothingPending()
+
+    def test_same_clock_is_decided_by_the_larger_value(self):
+        self.agent_logs(request("a", "鍵を替える") + [event("a", "state", "DONE", 1)])
+        self.assertPending("- 取り込み前: 鍵を替える")
+
+    def test_events_across_weeks_are_folded_together(self):
+        self.write_events(self.clone, request("a", "鍵を替える"), "2026-W49.jsonl")
+        self.agent_logs([event("a", "state", "WIP", 5)], "2026-W50.jsonl")
+        self.assertPending("- 取り込み前: 鍵を替える")
+
+    def test_unfinished_last_line_is_ignored(self):
+        self.write_events(self.clone, request("a", "鍵を替える"))
+        with (self.clone / "tasks" / "events" / "2026-W50.jsonl").open("a") as log:
+            log.write('{"t":"a","k":"state","v":"DO')
+        self.commit(self.clone, "agent work")
+        self.assertPending("- 取り込み前: 鍵を替える")
+
+    def test_org_request_already_moved_into_owner_events_is_not_pending(self):
+        self.agent_writes(TASKS + "** TODO 鍵を替える :handoff:\n")
+        (self.owner / "tasks.org").unlink()
+        self.write_events(self.owner, request("a", "鍵を替える"))
+        self.assertNothingPending()
+
+    def test_malformed_events_in_agent_clone_are_reported_as_failure(self):
+        for line in ("[]", '{"t": "a"}', '{"t": "a", "k": "state", "v": "TODO", "w": "1"}', "{"):
+            with self.subTest(line=line):
+                self.agent_logs(request("a", "鍵を替える") + [line])
+                result = self.pending()
+                self.assertEqual(result.returncode, 2, result.stderr)
+                self.assertTrue(result.stdout.startswith("brainium の handoff を確かめられない: "))
+
+    def test_oversized_events_in_agent_clone_are_reported_as_failure(self):
+        self.agent_logs(request("a", "鍵を替える") + [event("b", "body", "x" * (5 * 1024 * 1024), 1)])
+        result = self.pending()
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("大きすぎる", result.stdout)
 
     def test_missing_workspace_is_reported_as_failure(self):
         self.git("-C", self.owner, "config", "remote.handoff-brainium.chelly-workspace",
