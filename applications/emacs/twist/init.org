@@ -256,14 +256,9 @@ xterm-extra-capabilities を自動検出に任せないのは、初期化中に�
 
 (setup (:package org)
   (:also-load org-tempo)
-  (:with-hook org-agenda-mode-hook
-    (:hook #'hack-dir-local-variables-non-file-buffer))
   (:with-hook org-mode-hook
     (:hook #'auto-fill-mode))
-  (:global-keymap "C-c o c" #'org-capture
-                  "C-c o a" #'org-agenda)
   (:opt org-tags-column -120
-        org-agenda-tags-column -120
         org-src-preserve-indentation t))
 #+end_src
 
@@ -276,11 +271,6 @@ custom.el は init 冒頭でロードされ、defcustom は束縛済みの値や
   "PKM リポジトリのルートディレクトリ。"
   :type 'directory
   :group 'org)
-
-(defcustom my/pkm-extra-capture-templates nil
-  "PKM 用にマシン固有で追加する `org-capture-templates' のエントリ。"
-  :type 'sexp
-  :group 'org)
 #+end_src
 
 :opt を使わず即時の setopt で導出するのは、:opt はパッケージロード時まで遅延され、
@@ -289,18 +279,6 @@ custom.el で導出値を直接上書きしたときに順序が絡むため。
 #+begin_src emacs-lisp
 (setopt org-mem-watch-dirs (list my/pkm-directory)
         org-node-file-directory-ask (file-name-concat my/pkm-directory "notes/"))
-#+end_src
-
-#+begin_src emacs-lisp
-(setopt org-capture-templates
-        `(("i" "Inbox" entry
-           (file ,(file-name-concat my/pkm-directory "inbox.org"))
-           "* %?\n:PROPERTIES:\n:ID: %(org-id-new)\n:CAPTURED: %U\n:END:")
-          ,@my/pkm-extra-capture-templates))
-#+end_src
-
-#+begin_src emacs-lisp
-(setopt org-agenda-files (list (file-name-concat my/pkm-directory "tasks.org")))
 #+end_src
 
 #+begin_src emacs-lisp
