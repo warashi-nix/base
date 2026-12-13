@@ -1,2 +1,0 @@
-(warashi-pkm-capture :fetcher github
-                     :repo "warashi-nix/base")

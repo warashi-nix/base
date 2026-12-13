@@ -57,7 +57,6 @@
             "warashi-attach-layout"
             "warashi-fish-completion"
             "warashi-git-wit"
-            "warashi-pkm-capture"
             "warashi-project-workspace"
             "warashi-promptpane"
             "warashi-quick-input"
@@ -138,9 +137,6 @@
                   cp -r ${built}/share/terminfo zig-out/share/terminfo
                 '';
               };
-            warashi-pkm-capture = _: _: {
-              src = ./packages/warashi-pkm-capture;
-            };
             warashi-project-workspace = _: _: {
               src = ./packages/warashi-project-workspace;
             };

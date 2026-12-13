@@ -300,22 +300,6 @@ custom.el で導出値を直接上書きしたときに順序が絡むため。
 #+end_src
 
 #+begin_src emacs-lisp
-(setup (:package warashi-pkm-capture)
-  (:require warashi-pkm-capture)
-  (:global-keymap "C-c o p" #'warashi-pkm-capture-sync))
-
-;; 既に値が入っていれば、custom.el で直接指定された値なので上書きしない。
-(unless warashi-pkm-capture-inbox-file
-  (setopt warashi-pkm-capture-inbox-file
-          (file-name-concat my/pkm-directory "inbox.org")))
-(unless warashi-pkm-capture-orglint-command
-  (setopt warashi-pkm-capture-orglint-command
-          (let ((dir (directory-file-name (expand-file-name my/pkm-directory))))
-            (list "nix" "shell" (concat dir "#brainium-tools")
-                  "--command" "orglint" "-fix" dir))))
-#+end_src
-
-#+begin_src emacs-lisp
 (setopt org-agenda-files (list (file-name-concat my/pkm-directory "tasks.org")))
 #+end_src
 
