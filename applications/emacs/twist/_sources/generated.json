@@ -22,7 +22,7 @@
     },
     "gnu-elpa": {
         "cargoLock": null,
-        "date": "2026-12-09",
+        "date": "2026-12-12",
         "extract": null,
         "name": "gnu-elpa",
         "passthru": null,
@@ -34,12 +34,12 @@
             "name": null,
             "owner": "elpa-mirrors",
             "repo": "elpa",
-            "rev": "94d85ffb93b5f33d5e2c835411c1d93aadf802a2",
-            "sha256": "sha256-0vRnLZztmV8hdp3xTqgA4fDb6M4r7hoX6RSMyc+IWJk=",
+            "rev": "72583e0d3050af29c06c654470d935d0c58564d8",
+            "sha256": "sha256-jjtoilX9CG1zk2PJwgsjoeMnscLXAkL3WACHjxOxQfI=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "94d85ffb93b5f33d5e2c835411c1d93aadf802a2"
+        "version": "72583e0d3050af29c06c654470d935d0c58564d8"
     },
     "melpa": {
         "cargoLock": null,
