@@ -11,24 +11,32 @@ let
   package = inputs.brainium-tools.packages.${pkgs.stdenv.hostPlatform.system}.taskweb-tailnet;
   clone = "${config.xdg.dataHome}/taskweb/brainium";
   stateDir = "${config.xdg.stateHome}/taskweb/tsnet";
-  # GitHub が公開している host key。初回の接続で鍵を信じる形にしない
-  knownHosts = pkgs.writeText "github-known-hosts" ''
-    github.com ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl
+  token = config.sops.secrets.taskweb-github-token.path;
+  # GitHub の docs は PAT の username に token の持ち主を書く。持ち主は repo の owner とみなす
+  owner = elemAt (splitString "/" config.warashi.brainium.repository) 1;
+  # token を remote の URL や .git/config に書かず、取得のたびに secret のファイルから渡す
+  credentialHelper = pkgs.writeShellScript "taskweb-credential" ''
+    if [ "$1" = get ]; then
+      echo username=${owner}
+      printf 'password=%s\n' "$(cat ${token})"
+    fi
   '';
+  gitAuth = [
+    "-c"
+    "credential.helper="
+    "-c"
+    "credential.helper=${credentialHelper}"
+  ];
   # セッションが書く clone を pull すると未 push のコミットとぶつかるので、
   # taskweb だけが読む clone を別に持ち、fast-forward だけで進める
   sync = pkgs.writeShellApplication {
     name = "taskweb-sync";
-    runtimeInputs = [
-      pkgs.git
-      pkgs.openssh
-    ];
+    runtimeInputs = [ pkgs.git ];
     text = ''
-      export GIT_SSH_COMMAND="ssh -i ${config.sops.secrets.taskweb-deploy-key.path} -o IdentitiesOnly=yes -o UserKnownHostsFile=${knownHosts}"
       if [ -d ${clone}/.git ]; then
-        git -C ${clone} pull --ff-only --quiet
+        git ${escapeShellArgs gitAuth} -C ${clone} pull --ff-only --quiet
       else
-        git clone --quiet ${cfg.remote} ${clone}
+        git ${escapeShellArgs gitAuth} clone --quiet ${cfg.remote} ${clone}
       fi
     '';
   };
@@ -43,14 +51,14 @@ in
     };
     remote = mkOption {
       type = types.str;
-      default = "ssh://git@${config.warashi.brainium.repository}.git";
-      defaultText = literalExpression ''"ssh://git@${config.warashi.brainium.repository}.git"'';
-      description = "読む clone の取得元。sops の secret taskweb-deploy-key の鍵で取得する。";
+      default = "https://${config.warashi.brainium.repository}.git";
+      defaultText = literalExpression ''"https://${config.warashi.brainium.repository}.git"'';
+      description = "読む clone の取得元。sops の secret taskweb-github-token の fine-grained PAT で取得する。";
     };
   };
 
   config = mkIf cfg.enable {
-    sops.secrets.taskweb-deploy-key = { };
+    sops.secrets.taskweb-github-token = { };
 
     systemd.user.services.taskweb = {
       Unit = {
