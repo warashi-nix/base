@@ -18,15 +18,15 @@ in
   config = lib.mkIf config.warashi.ssh-auth-sock.enable (
     lib.mkMerge [
       (lib.mkIf pkgs.stdenv.hostPlatform.isDarwin {
-        # GUI のアプリにも届けるため、shell の export ではなくログインのセッションに設定する。
+        # launchctl setenv の値は、launchd が macOS 標準の ssh-agent の socket を渡す GUI のアプリに届かない。
+        # 環境変数は変えず、launchd が渡す socket のパスを 1Password の socket への symlink に差し替える。
         launchd.agents.ssh-auth-sock = {
           enable = true;
           config = {
             ProgramArguments = [
-              "/bin/launchctl"
-              "setenv"
-              "SSH_AUTH_SOCK"
-              onePasswordSock
+              "/bin/sh"
+              "-c"
+              ''/bin/ln -sf ${lib.escapeShellArg onePasswordSock} "$SSH_AUTH_SOCK"''
             ];
             RunAtLoad = true;
           };
