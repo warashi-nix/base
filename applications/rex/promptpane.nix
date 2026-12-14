@@ -15,8 +15,15 @@ writeShellApplication {
     # 拡張子で warashi-quick-input-mode にし、C-c C-c で送り C-c C-k で捨てる。
     file=$(mktemp --suffix=.quick-input)
     trap 'rm -f "$file"' EXIT
-    emacsclient -t "$file"
-    if [ -s "$file" ]; then
+    # 送った後も入力欄を残す。C-c C-k はファイルを消すので、それで抜ける。
+    while :; do
+      emacsclient -t "$file"
+      if [ ! -e "$file" ]; then
+        break
+      fi
+      if [ ! -s "$file" ]; then
+        continue
+      fi
       # rex send は打鍵として書くので、改行で途中送信される。貼り付けの event なら
       # 相手が bracketed paste を有効にしていればそれで包まれる。
       jq -n --rawfile text "$file" '{$text}' |
@@ -29,6 +36,7 @@ writeShellApplication {
           if not ok then error(err) end
         '
       rex send-key -b "$block" enter
-    fi
+      : >"$file"
+    done
   '';
 }
