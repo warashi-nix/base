@@ -43,7 +43,7 @@ local function shrink_promptpane(ctx, promptpane)
     direction = "vertical",
     before_block_id = ctx.block_id,
     after_block_id = promptpane,
-    ratio = 0.9,
+    ratio = 0.8,
   })
 end
 
