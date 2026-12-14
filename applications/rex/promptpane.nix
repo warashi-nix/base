@@ -15,6 +15,9 @@ writeShellApplication {
     # 拡張子で warashi-quick-input-mode にし、C-c C-c で送り C-c C-k で捨てる。
     file=$(mktemp --suffix=.quick-input)
     trap 'rm -f "$file"' EXIT
+    # 送り先から開き直すと、既にある入力欄として比率を直す。開いた action の中で直すと、手元の
+    # server では Rex.app の Autobalance Splits より先に届き、均等にされてしまう。
+    rex "do" -b "$block" promptpane
     # 送った後も入力欄を残す。C-c C-k はファイルを消すので、それで抜ける。
     while :; do
       emacsclient -t "$file"

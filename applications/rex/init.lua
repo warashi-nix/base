@@ -33,8 +33,9 @@ end
 -- floating にしないのは、書いている間も送り先の block を見えるままにするため。
 -- 入力欄は送った後も残るので、送り先ごとに 1 つに保つ。送り先は label で覚える。
 -- 比率を new_split ではなく resize_pane で渡すのは、Rex.app の Autobalance Splits が new_split の
--- 比率を開いた直後に均等にするため。既存の入力欄へ移るときも直すのは、後から均等にされても
--- cmd+i で戻せるようにするため。
+-- 比率を開いた直後に均等にするため。開いた直後の resize は均等化に先を越されないよう、入力欄の
+-- 中で shell が起動してから rex-promptpane がこの action を呼び直して行う。既存の入力欄へ移るときも
+-- 直すのは、後から均等にされても cmd+i で戻せるようにするため。
 local promptpane_label = "promptpane "
 
 local function shrink_promptpane(ctx, promptpane)
@@ -62,14 +63,13 @@ rex.action({
         return
       end
     end
-    local split = rex.session.new_split({
+    rex.session.new_split({
       anchor_id = ctx.block_id,
       direction = "vertical",
       side = "after",
       focus = true,
       layout = shell("rex-promptpane " .. ctx.block_id .. "; exit", label),
     })
-    shrink_promptpane(ctx, split.block_ids[1])
   end,
 })
 
