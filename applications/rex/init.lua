@@ -1,9 +1,10 @@
 -- command で起動しないのは、command には login shell の対話用の設定が効かず、fish の関数の
 -- rn が見えないため。先頭の空白で fish の履歴に残さない。
 -- Rex は shell が 0 以外で終わると block を残す。
-local function shell(input)
+local function shell(input, label)
   return rex.layout.block({
     flavor = "com.superlogical.terminal.shell",
+    label = label,
     options = { initial_input = " " .. input .. "\n" },
   })
 end
@@ -21,17 +22,47 @@ rex.action({
   end,
 })
 
+local function call(method, args)
+  local result, err = rex.call(method, args)
+  if not result then
+    error(err)
+  end
+  return result
+end
+
 -- floating にしないのは、書いている間も送り先の block を見えるままにするため。
+-- 入力欄は送った後も残るので、送り先ごとに 1 つに保つ。送り先は label で覚える。
+-- 比率を new_split ではなく resize_pane で渡すのは、Rex.app の Autobalance Splits が new_split の
+-- 比率を開いた直後に均等にするため。
+local promptpane_label = "promptpane "
+
 rex.action({
   name = "promptpane",
   title = "Write Prompt in Emacs",
   run = function(ctx)
-    rex.session.new_split({
+    local label = promptpane_label .. ctx.block_id
+    for _, block in ipairs(call("session.list_blocks", { session_id = ctx.session_id }).blocks or {}) do
+      if block.block_id == ctx.block_id and block.label:sub(1, #promptpane_label) == promptpane_label then
+        return
+      end
+      if block.label == label and block.placement == "placed" then
+        call("session.focus_block", { session_id = ctx.session_id, block_id = block.block_id })
+        return
+      end
+    end
+    local split = rex.session.new_split({
       anchor_id = ctx.block_id,
       direction = "vertical",
       side = "after",
       focus = true,
-      layout = shell("rex-promptpane " .. ctx.block_id .. "; exit"),
+      layout = shell("rex-promptpane " .. ctx.block_id .. "; exit", label),
+    })
+    call("session.resize_pane", {
+      session_id = ctx.session_id,
+      direction = "vertical",
+      before_block_id = ctx.block_id,
+      after_block_id = split.block_ids[1],
+      ratio = 0.9,
     })
   end,
 })
