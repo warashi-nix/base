@@ -22,10 +22,11 @@
   (server-edit))
 
 (defun warashi-quick-input-abort ()
-  "内容を捨て、ファイルを空にして emacsclient に返す。"
+  "内容を捨て、ファイルを消して emacsclient に返す。
+空にするのではなく消すのは、呼び出し側が空のまま確定したのと見分けられるようにするため。"
   (interactive)
-  (erase-buffer)
-  (save-buffer)
+  (set-buffer-modified-p nil)
+  (delete-file buffer-file-name)
   (server-edit))
 
 (defvar-keymap warashi-quick-input-mode-map
