@@ -1,7 +1,7 @@
 {
     "epkgs": {
         "cargoLock": null,
-        "date": "2026-12-13",
+        "date": "2026-12-15",
         "extract": null,
         "name": "epkgs",
         "passthru": null,
@@ -13,12 +13,12 @@
             "name": null,
             "owner": "emacsmirror",
             "repo": "epkgs",
-            "rev": "9df0ba2753e5e1bdb84f11f0edcfb8964c9c48c0",
-            "sha256": "sha256-hlNVz9SgUngZ6H4V7t/aWGmQeMykDmgBYPk6AkLRjqI=",
+            "rev": "5a76ac71e1a9dbb6e309e300b7530efc4d873dee",
+            "sha256": "sha256-iv7nqi26WwKLaZkkUsn/hOAAdVnuEhbecoCe+vPZWtQ=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "9df0ba2753e5e1bdb84f11f0edcfb8964c9c48c0"
+        "version": "5a76ac71e1a9dbb6e309e300b7530efc4d873dee"
     },
     "gnu-elpa": {
         "cargoLock": null,
