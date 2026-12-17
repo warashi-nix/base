@@ -33,6 +33,9 @@ let
   );
   script = pkgs.writeShellScriptBin "chelly" ''
     ${wrapperEnv}
+    # XDG_CONFIG_HOME が無いと chelly は OS の既定 (macOS では ~/Library/Application Support) から
+    # 設定を読む。launchd の service のように持たない環境からも xdg.configFile の設定を読ませる。
+    export XDG_CONFIG_HOME="''${XDG_CONFIG_HOME:-${config.xdg.configHome}}"
     # 補完のたびに Podman machine へ問い合わせない。
     case "''${1:-}" in
       __complete | __completeNoDesc) ;;
