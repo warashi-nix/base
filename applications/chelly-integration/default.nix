@@ -12,8 +12,9 @@ in
     })
     (lib.mkIf (brainium.repository != null) {
       warashi.chelly = {
-        handoffRepos.${brainium.repository} = "brainium";
-        handoffSessionRepo = brainium.repository;
+        # brainium に相当する別の repo を使うホストが mkForce 無しで差し替えられるようにする。
+        handoffRepos.${brainium.repository} = lib.mkDefault "brainium";
+        handoffSessionRepo = lib.mkDefault brainium.repository;
       };
     })
   ];

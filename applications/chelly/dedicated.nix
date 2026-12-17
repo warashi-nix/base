@@ -110,15 +110,15 @@ in
         "${agentConfigPath}/managed-settings/web.json:/etc/claude-code/managed-settings.json:ro"
       ];
       # agent に見せるのは handoff の clone だけにし、本人の clone は cwd からも mount しない。
-      settings.mount_cwd = false;
+      settings.mount_cwd = mkDefault false;
       # clone はコンテナ内の ~/ghq に見せる。macOS の $HOME はここと違う。
-      settings.handoff_ghq_root = "/home/warashi/ghq";
+      settings.handoff_ghq_root = mkDefault "/home/warashi/ghq";
       # modules/nixos/taskweb が guest でこの volume の clone を読む。
-      settings.handoff_volume = "chelly-handoff";
+      settings.handoff_volume = mkDefault "chelly-handoff";
       settings.handoff_always = mapAttrsToList (ghq: id: "${ghq}/${id}") cfg.handoffRepos;
-      settings.workdir = mkIf (
-        cfg.handoffSessionRepo != null
-      ) "/home/warashi/ghq/${cfg.handoffSessionRepo}";
+      settings.workdir = mkIf (cfg.handoffSessionRepo != null) (
+        mkDefault "/home/warashi/ghq/${cfg.handoffSessionRepo}"
+      );
       settings.additional_mounts = [
         # keep-sorted start
         # bundle は CHELLY_AGENT_CONFIG と同じ path で見せる。実体を bind mount しないと
