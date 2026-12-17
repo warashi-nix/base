@@ -57,6 +57,8 @@ in
         extraGroups = [ cfg.group ];
       };
       users.groups.taskweb.gid = 400;
+      # 初回の Tailscale の認証 URL は journal にしか出ず、guest の本人は sudo できない
+      users.users.${owner}.extraGroups = [ "systemd-journal" ];
       systemd.tmpfiles.rules = [
         "d ${state} 0700 taskweb taskweb - -"
         "d /var/lib/taskweb 0700 taskweb taskweb - -"
