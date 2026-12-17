@@ -67,11 +67,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797462336,
-        "narHash": "sha256-cjkKolHqWZbCj/g7X+/sz5aqoxEw5ruaZ9I4CzHyDTA=",
+        "lastModified": 1797470021,
+        "narHash": "sha256-tX48obbJK46uweTUl19jn3yk9zAFyOcfrNq4aIPzSws=",
         "owner": "Warashi",
         "repo": "chelly",
-        "rev": "787f81e88ec529cd510d752fb97fce3bd93c7f1e",
+        "rev": "a8573981596cbf18957fda76ab81a83e3e212f4b",
         "type": "github"
       },
       "original": {
@@ -1507,11 +1507,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797291281,
-        "narHash": "sha256-derNkyvsbd6GlB8ul1tQC86pSKFOVJ3HYt39KmJkrhs=",
+        "lastModified": 1797470022,
+        "narHash": "sha256-lqcRoPJJi0/28FLP01ePGfk2Acma5CVJvk4JtgGGAHk=",
         "owner": "Warashi",
         "repo": "wharf",
-        "rev": "b0771213109a23689c897bc9a32522a7e4a80b11",
+        "rev": "02e50adfba2db84b0522a7f61f245110bd885613",
         "type": "github"
       },
       "original": {
