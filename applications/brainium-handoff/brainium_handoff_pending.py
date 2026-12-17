@@ -3,14 +3,15 @@
 
 task は tasks/events/ のイベントログがあればそこから、無ければ tasks.org から読む。
 
-usage: brainium-handoff-pending REPO NAME
+usage: brainium-handoff-pending CHELLY REPO NAME
 """
 
 import json
-import os
 import re
 import subprocess
 import sys
+import tarfile
+import tempfile
 import unicodedata
 from pathlib import Path
 
@@ -68,30 +69,6 @@ def owner_git(repo, *args):
     return result.stdout
 
 
-def agent_git(gitdir, *args):
-    """専用 clone は agent が書き換えられるので、設定や hook が実行に繋がらない読み方だけをする。
-
-    rev-parse と cat-file blob は hook を起動せず、filter・textconv・pager・fsmonitor も
-    通らない。replace ref で読む object をすり替えさせない。clone の所有者は別ユーザーの
-    ことがあり、safe.directory はこの呼び出しに限って外す。
-    """
-    env = {key: value for key, value in os.environ.items() if not key.startswith("GIT_")}
-    env.update(
-        GIT_CONFIG_NOSYSTEM="1",
-        GIT_CONFIG_GLOBAL=os.devnull,
-        GIT_NO_REPLACE_OBJECTS="1",
-        GIT_TERMINAL_PROMPT="0",
-        GIT_OPTIONAL_LOCKS="0",
-    )
-    result = subprocess.run(
-        ["git", "--no-pager", "-c", "safe.directory=*", f"--git-dir={gitdir}", *args],
-        capture_output=True, env=env, stdin=subprocess.DEVNULL, check=False,
-    )
-    if result.returncode != 0:
-        raise Unverifiable(f"agent clone: git {args[0]} failed")
-    return result.stdout
-
-
 def parse_event(line):
     event = json.loads(line)
     if not (
@@ -126,39 +103,64 @@ def fold(events):
     return tasks
 
 
-def agent_blob(gitdir, spec, label):
-    size = int(agent_git(gitdir, "cat-file", "-s", "--end-of-options", spec))
-    if size > MAX_BLOB:
-        raise Unverifiable(f"専用 clone の {label} が大きすぎる ({size} bytes)")
-    return agent_git(gitdir, "cat-file", "blob", "--end-of-options", spec).decode(
-        "utf-8", "replace"
-    )
-
-
-def agent_log_files(gitdir, head):
-    listing = agent_git(gitdir, "ls-tree", "-z", "--end-of-options", head, f"{EVENTS}/")
-    files = []
-    for entry in listing.decode("utf-8", "replace").split("\0"):
-        meta, _, path = entry.partition("\t")
-        if meta.split(" ")[1:2] == ["blob"] and path.endswith(".jsonl"):
-            files.append(path)
+def read_archive(stream):
+    files = {}
+    with tarfile.open(fileobj=stream, mode="r|") as archive:
+        for member in archive:
+            if not member.isfile():
+                continue
+            if member.size > MAX_BLOB:
+                raise Unverifiable(f"専用 clone の {member.name} が大きすぎる ({member.size} bytes)")
+            files[member.name] = archive.extractfile(member).read().decode("utf-8", "replace")
     return files
 
 
-def agent_tasks(workspace):
+def agent_files(chelly, repo, name, paths):
+    """専用 clone の HEAD のファイルを chelly handoff archive の tar で受け取る。
+
+    clone は chelly のコンテナからしか見えず、設定や hook を実行に繋げない読み方も chelly が持つ。
+    """
+    with tempfile.TemporaryFile() as stderr:
+        process = subprocess.Popen(
+            [chelly, "handoff", "archive", "--repo", repo, name, *paths],
+            stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=stderr,
+        )
+        try:
+            files = read_archive(process.stdout)
+        except tarfile.TarError:
+            # chelly が途中で失敗すると tar が切れる。理由は終了コードと stderr で報せる。
+            files = None
+        except BaseException:
+            process.kill()
+            raise
+        finally:
+            process.stdout.close()
+            status = process.wait()
+        if status != 0:
+            stderr.seek(0)
+            lines = stderr.read().decode("utf-8", "replace").strip().splitlines()
+            raise Unverifiable(f"chelly handoff archive: {lines[-1] if lines else f'exit {status}'}")
+    if files is None:
+        raise Unverifiable("chelly handoff archive の出力を tar として読めない")
+    return files
+
+
+def agent_tasks(chelly, repo, name):
     """(イベントを畳んだ task, tasks.org の本文) のどちらかを返す。"""
-    gitdir = Path(workspace) / ".git"
-    if not gitdir.is_dir():
-        raise Unverifiable(f"{workspace} に clone が無い")
-    head = agent_git(gitdir, "rev-parse", "--verify", "--end-of-options", "HEAD^{commit}")
-    head = head.decode().strip()
-    files = agent_log_files(gitdir, head)
-    if files:
+    files = agent_files(chelly, repo, name, [f"{EVENTS}/", "tasks.org"])
+    logs = sorted(
+        path for path in files
+        if path.startswith(f"{EVENTS}/") and "/" not in path[len(EVENTS) + 1:]
+        and path.endswith(".jsonl")
+    )
+    if logs:
         events = []
-        for path in files:
-            events += parse_events(agent_blob(gitdir, f"{head}:{path}", path))
+        for path in logs:
+            events += parse_events(files[path])
         return fold(events), None
-    return None, agent_blob(gitdir, f"{head}:tasks.org", "tasks.org")
+    if "tasks.org" not in files:
+        raise Unverifiable("専用 clone に tasks/events/ も tasks.org も無い")
+    return None, files["tasks.org"]
 
 
 def owner_events(repo):
@@ -175,10 +177,9 @@ def read_optional(path):
         return ""
 
 
-def pending(repo, name):
+def pending(chelly, repo, name):
     remote = f"remote.handoff-{name}"
     base = owner_git(repo, "config", "--get", f"{remote}.chelly-base").strip()
-    workspace = owner_git(repo, "config", "--get", f"{remote}.chelly-workspace").strip()
     try:
         base_tasks = owner_git(repo, "cat-file", "blob", f"{base}:tasks.org")
     except Unverifiable:
@@ -190,7 +191,7 @@ def pending(repo, name):
     known |= {" ".join(e.get("v", "").split()) for e in owned_events if e["k"] == "title"}
     owned_ids = {e["t"] for e in owned_events}
 
-    tasks, org = agent_tasks(workspace)
+    tasks, org = agent_tasks(chelly, repo, name)
     if tasks is None:
         found = [t for t in requests(org) if t not in known]
     else:
@@ -212,14 +213,14 @@ def clean(title):
 
 
 def main(argv):
-    if len(argv) != 3:
+    if len(argv) != 4:
         print(__doc__.strip().splitlines()[2], file=sys.stderr)
         return 2
-    _, repo, name = argv
+    _, chelly, repo, name = argv
     # launchd と systemd の user service は LANG を渡さないので、locale に依らず UTF-8 で書く。
     sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
-        found = pending(repo, name)
+        found = pending(chelly, repo, name)
     except (Unverifiable, OSError, ValueError) as error:
         print(f"{name} の handoff を確かめられない: {clean(str(error))}")
         return 2

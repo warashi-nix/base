@@ -17,6 +17,31 @@ TASKS = """\
 PROCESSED = TASKS.replace("TODO 前から", "DONE 前から")
 
 
+# chelly handoff archive の代わり。clone の HEAD の blob を、PATH 以下だけ tar で出す。
+FAKE_CHELLY = """\
+import io, subprocess, sys, tarfile
+assert sys.argv[1:4] == ["handoff", "archive", "--repo"], sys.argv
+repo, name, paths = sys.argv[4], sys.argv[5], sys.argv[6:]
+def git(*args):
+    return subprocess.run(["git", *args], capture_output=True, check=True).stdout
+try:
+    clone = git("-C", repo, "config", "--get", f"remote.handoff-{name}.chelly-workspace").decode().strip()
+except subprocess.CalledProcessError:
+    sys.exit("chelly: handoff: remote was not created by chelly handoff")
+try:
+    listing = git("-C", clone, "ls-tree", "-r", "-z", "HEAD", "--", *paths)
+except (subprocess.CalledProcessError, FileNotFoundError, NotADirectoryError):
+    sys.exit("chelly: agent clone is missing; run create")
+with tarfile.open(fileobj=sys.stdout.buffer, mode="w|") as archive:
+    for entry in filter(None, listing.split(b"\\0")):
+        meta, _, path = entry.partition(b"\\t")
+        data = git("-C", clone, "cat-file", "blob", meta.split()[2].decode())
+        info = tarfile.TarInfo(path.decode())
+        info.size = len(data)
+        archive.addfile(info, io.BytesIO(data))
+"""
+
+
 def event(task, key, value, wall, count=0):
     return json.dumps({"t": task, "k": key, "v": value, "w": wall, "c": count}, ensure_ascii=False)
 
@@ -62,7 +87,9 @@ class PendingTest(unittest.TestCase):
         self.git("-C", self.clone, "config", "commit.gpgsign", "false")
         self.git("-C", self.owner, "config", "remote.handoff-brainium.chelly-base", base)
         self.git("-C", self.owner, "config", "remote.handoff-brainium.chelly-workspace", self.clone)
-        self.marker = self.root / "pwned"
+        self.chelly = self.root / "chelly"
+        self.chelly.write_text(f"#!{sys.executable}\n" + FAKE_CHELLY)
+        self.chelly.chmod(0o755)
 
     def tearDown(self):
         self.temporary.cleanup()
@@ -95,7 +122,7 @@ class PendingTest(unittest.TestCase):
 
     def pending(self, name="brainium", env=None):
         return subprocess.run(
-            [sys.executable, SCRIPT, self.owner, name],
+            [sys.executable, SCRIPT, self.chelly, self.owner, name],
             capture_output=True, text=True, encoding="utf-8", env=env or self.env, timeout=60,
         )
 
@@ -176,45 +203,6 @@ class PendingTest(unittest.TestCase):
         self.assertTrue(all(len(line) <= 220 for line in lines))
         self.assertNotIn("\x1b", result.stdout)
 
-    def test_hooks_and_config_in_agent_clone_do_not_run(self):
-        (self.clone / ".gitattributes").write_text("* filter=evil diff=evil\n")
-        self.agent_writes(TASKS + "** TODO 鍵を替える :handoff:\n")
-        payload = self.root / "payload"
-        payload.write_text(f"#!/bin/sh\ntouch {self.marker}\n")
-        payload.chmod(0o755)
-        hooks = self.clone / ".git" / "hooks"
-        for hook in (
-            "pre-commit", "post-checkout", "post-index-change", "reference-transaction",
-            "pre-auto-gc", "fsmonitor-watchman", "post-rewrite",
-        ):
-            (hooks / hook).write_text(payload.read_text())
-            (hooks / hook).chmod(0o755)
-        for key, value in (
-            ("core.fsmonitor", payload),
-            ("core.pager", payload),
-            ("pager.cat-file", payload),
-            ("pager.rev-parse", payload),
-            ("core.hooksPath", hooks),
-            ("core.sshCommand", payload),
-            ("core.alternateRefsCommand", payload),
-            ("filter.evil.smudge", payload),
-            ("diff.evil.textconv", payload),
-            ("alias.cat-file", f"!{payload}"),
-        ):
-            self.git("-C", self.clone, "config", key, value)
-        self.assertPending("- 取り込み前: 鍵を替える")
-        self.assertFalse(self.marker.exists())
-
-    def test_replace_refs_in_agent_clone_do_not_change_what_is_read(self):
-        self.agent_writes(TASKS + "** TODO 鍵を替える :handoff:\n")
-        real = self.git("-C", self.clone, "rev-parse", "HEAD:tasks.org").stdout.strip()
-        fake = subprocess.run(
-            ["git", "-C", self.clone, "hash-object", "-w", "--stdin"],
-            input=TASKS, capture_output=True, text=True, env=self.env, check=True,
-        ).stdout.strip()
-        self.git("-C", self.clone, "replace", real, fake)
-        self.assertPending("- 取り込み前: 鍵を替える")
-
     def test_open_request_in_agent_events_is_pending(self):
         self.agent_logs(request("a", "鍵を替える") + [event("b", "title", "ただの task", 1)])
         self.assertPending("- 取り込み前: 鍵を替える")
@@ -272,6 +260,15 @@ class PendingTest(unittest.TestCase):
         result = self.pending()
         self.assertEqual(result.returncode, 2)
         self.assertTrue(result.stdout.startswith("brainium の handoff を確かめられない: "))
+
+    def test_chelly_failure_is_reported_with_its_last_line(self):
+        self.chelly.write_text("#!/bin/sh\necho noise >&2\necho 'Error: cannot connect to podman' >&2\nexit 125\n")
+        result = self.pending()
+        self.assertEqual(result.returncode, 2)
+        self.assertEqual(
+            result.stdout,
+            "brainium の handoff を確かめられない: chelly handoff archive: Error: cannot connect to podman\n",
+        )
 
     def test_unknown_handoff_is_reported_as_failure(self):
         result = self.pending("unknown")
