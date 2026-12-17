@@ -83,6 +83,12 @@ in
       internal = true;
       description = "Environment the chelly wrapper exports before anything calls podman.";
     };
+    command = mkOption {
+      type = types.str;
+      readOnly = true;
+      default = getExe script;
+      description = "本人が打つ chelly と同じ設定 (wrapperEnv など) で chelly を呼ぶ入口。service から呼ぶ。";
+    };
   };
 
   config = mkIf cfg.enable {
