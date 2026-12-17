@@ -11,13 +11,13 @@ let
   notify = config.warashi.slack-notify.command;
   chelly = config.warashi.chelly;
   # service の PATH には podman が無いことがある。chelly は container_cmd を PATH から引く。
-  # Mac の Podman machine は本人が起動・停止する。止まっている間は agent も動かず依頼は増えない
-  # ので、check から起動せず正常とみなす。
+  # 本人が chelly の実行環境を止めている間は agent も動かず依頼は増えないので、起動せず正常とみなす。
   check = pkgs.writeShellScript "brainium-handoff-check" ''
     export PATH=${chelly.podmanPackage}/bin:$PATH
-    ${optionalString pkgs.stdenv.hostPlatform.isDarwin ''
-      state=$(podman machine inspect chelly --format '{{.State}}' 2>/dev/null) || state=
-      [ "$state" = running ] || exit 0
+    ${optionalString (chelly.stopped != null) ''
+      if ${chelly.stopped}; then
+        exit 0
+      fi
     ''}
     exec ${getExe package} ${
       escapeShellArgs [
