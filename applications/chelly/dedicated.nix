@@ -7,7 +7,6 @@
 with lib;
 let
   cfg = config.warashi.chelly;
-  isDarwin = pkgs.stdenv.hostPlatform.isDarwin;
   dataDir = "${config.xdg.dataHome}/chelly";
   # Mac の /nix は VM に無いので、配布 bundle は git-ignore と同じく実体を置いて渡す。
   agentConfigPath = "${dataDir}/agent-config";
@@ -27,19 +26,13 @@ let
       }
     ]
   );
-  handoffSources = mapAttrs (ghq: id: "${cfg.workspaces}/${ghq}/${id}") cfg.handoffRepos;
-  mkHandoffSources = "${pkgs.coreutils}/bin/mkdir -p -- ${
-    escapeShellArgs ([ cfg.workspaces ] ++ attrValues handoffSources)
-  }";
   sessionMessaging = pkgs.callPackage ./session-messaging.nix { };
   buildHooks = import ./build-hooks.nix { inherit lib; };
-  # handoff clone の mount 元は起動のたびに用意する。podman は bind mount の元を作らず、
-  # chelly handoff remove が clone とその親を消すため。
   wrapperEnv = concatStrings (
     mapAttrsToList (name: value: "export ${name}=${escapeShellArg value}\n") cfg.wrapperEnv
   );
   script = pkgs.writeShellScriptBin "chelly" ''
-    ${wrapperEnv}${mkHandoffSources}
+    ${wrapperEnv}
     # 補完のたびに Podman machine へ問い合わせない。
     case "''${1:-}" in
       __complete | __completeNoDesc) ;;
@@ -68,16 +61,6 @@ in
       type = types.nullOr types.package;
       default = null;
       description = "Package whose main program prints settings to merge over the bundle's settings.json at activation.";
-    };
-    workspaces = mkOption {
-      type = types.str;
-      default =
-        if isDarwin then "${config.home.homeDirectory}/chelly-workspaces" else "/srv/chelly-workspaces";
-      description = ''
-        chelly handoff が専用 clone を置く領域。
-        Linux では modules/nixos/chelly-vm、macOS では Podman machine が VM に共有する
-        ディレクトリと一致させる。
-      '';
     };
     agentProfiles = mkOption {
       type = types.attrsOf (types.listOf types.str);
@@ -126,12 +109,16 @@ in
       settings.workspaces.web.additional_mounts = [
         "${agentConfigPath}/managed-settings/web.json:/etc/claude-code/managed-settings.json:ro"
       ];
-      settings.handoff_root = cfg.workspaces;
+      # agent に見せるのは handoff の clone だけにし、本人の clone は cwd からも mount しない。
+      settings.mount_cwd = false;
       # clone はコンテナ内の ~/ghq に見せる。macOS の $HOME はここと違う。
       settings.handoff_ghq_root = "/home/warashi/ghq";
-      settings.handoff_session_directory = mkIf (
+      # modules/nixos/taskweb が guest でこの volume の clone を読む。
+      settings.handoff_volume = "chelly-handoff";
+      settings.handoff_always = mapAttrsToList (ghq: id: "${ghq}/${id}") cfg.handoffRepos;
+      settings.workdir = mkIf (
         cfg.handoffSessionRepo != null
-      ) handoffSources.${cfg.handoffSessionRepo};
+      ) "/home/warashi/ghq/${cfg.handoffSessionRepo}";
       settings.additional_mounts = [
         # keep-sorted start
         # bundle は CHELLY_AGENT_CONFIG と同じ path で見せる。実体を bind mount しないと
@@ -139,8 +126,7 @@ in
         "${agentConfigPath}:${agentConfigPath}:ro"
         "claude-state:/home/warashi/.claude"
         # keep-sorted end
-      ]
-      ++ mapAttrsToList (ghq: source: "${source}:/home/warashi/ghq/${ghq}") handoffSources;
+      ];
       runtime_options.podman.run = [
         "--env=CHELLY_AGENT_CONFIG=${agentConfigPath}"
         "--env=CLAUDE_CONFIG_DIR=/home/warashi/.claude"
@@ -169,11 +155,6 @@ in
             > ${escapeShellArg agentClaudeSettings}
           run ${pkgs.coreutils}/bin/rm -f ${escapeShellArg agentClaudeBase} ${escapeShellArg agentClaudeExtra}
         ''}
-      '';
-      # podman machine は VM 起動時に無い source を共有できず、podman は bind mount の元を
-      # 作らない。handoff clone が無くても起動できるよう、専用領域と mount 元を先に用意する。
-      chelly-workspaces = hm.dag.entryBetween [ "podmanMachines" ] [ "writeBoundary" ] ''
-        run ${mkHandoffSources}
       '';
     };
   };

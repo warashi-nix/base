@@ -1,6 +1,3 @@
-# コンテナ内の ~/ghq 配下には chelly handoff の clone 単体だけを mount する。
-# ~/ghq の親を mount すると、コンテナ内で ghq get した clone が handoff の管理外のまま
-# 専用領域に残る。
 { config, lib, ... }:
 with lib;
 {
@@ -11,8 +8,8 @@ with lib;
       "github.com/acme/pkm" = "main";
     };
     description = ''
-      コンテナ内の ~/ghq 配下に見せる chelly handoff の clone。
-      キーは ~/ghq からの path、値は handoff の ID。clone は専用領域の `<キー>/<ID>` にある。
+      どの chelly run でもコンテナ内の ~/ghq 配下に見せる chelly handoff の clone (handoff_always)。
+      キーは ~/ghq からの path、値は handoff の ID。
     '';
   };
 
@@ -20,7 +17,7 @@ with lib;
     type = types.nullOr types.str;
     default = null;
     description = ''
-      `chelly run --handoff NAME` を cwd に関わらず起動する clone の、handoffRepos のキー。
+      chelly run が作業を始める clone の、handoffRepos のキー。
     '';
   };
 }

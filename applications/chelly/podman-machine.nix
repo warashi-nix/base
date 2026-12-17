@@ -1,7 +1,7 @@
 # macOS には別ユーザーも sudo の入口も無いので、machine に共有するディレクトリを境界にする。
-# VM に見せるのは専用領域と ~/.local/share/chelly の実体だけで、home 全体・本人の
-# ~/.claude・~/.copilot・本人の clone は共有しない。コンテナを抜けて VM に入られても、
-# 届くのはその範囲に限る。
+# VM に見せるのは ~/.local/share/chelly の実体だけで、home 全体・本人の ~/.claude・
+# ~/.copilot・本人の clone は共有しない。handoff の clone は VM の volume に置く。コンテナを
+# 抜けて VM に入られても、届くのはその範囲に限る。
 {
   config,
   lib,
@@ -26,7 +26,6 @@ in
         memory = 8192;
         rootful = false;
         volumes = [
-          "${cfg.workspaces}:${cfg.workspaces}"
           "${dataDir}:${dataDir}"
         ];
         # watchdog は stop しても起動し直すので、起動・停止は本人の操作に残す。

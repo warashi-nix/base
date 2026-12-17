@@ -11,7 +11,6 @@ let
   hostAddress = "10.231.0.1";
   guestAddress = "10.231.0.2";
   prefixLength = 30;
-  workspaces = "/srv/chelly-workspaces";
   dataDir = "${config.users.users.${owner}.home}/.local/share/chelly";
 in
 {
@@ -57,9 +56,6 @@ in
         }
       ];
 
-      systemd.tmpfiles.rules = [
-        "d ${workspaces} 0700 ${owner} ${config.users.users.${owner}.group} - -"
-      ];
       home-manager.users.${owner}.warashi.chelly.remote.uri =
         "ssh://${owner}@${guestAddress}/run/user/${toString cfg.ownerUid}/podman/podman.sock";
 
@@ -115,12 +111,6 @@ in
             }
           ];
           shares = [
-            {
-              proto = "virtiofs";
-              tag = "workspaces";
-              source = workspaces;
-              mountPoint = workspaces;
-            }
             {
               proto = "virtiofs";
               tag = "chelly-data";
