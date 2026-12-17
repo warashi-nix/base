@@ -49,13 +49,18 @@ in
     ];
 
     microvm.vms.chelly.config = {
+      # guest の / は tmpfs で毎回作り直すので、volume の state の所有者とずれないよう id を固定する
       users.users.taskweb = {
         isSystemUser = true;
+        uid = 400;
         group = "taskweb";
         extraGroups = [ cfg.group ];
       };
-      users.groups.taskweb = { };
-      systemd.tmpfiles.rules = [ "d ${state} 0700 taskweb taskweb - -" ];
+      users.groups.taskweb.gid = 400;
+      systemd.tmpfiles.rules = [
+        "d ${state} 0700 taskweb taskweb - -"
+        "d /var/lib/taskweb 0700 taskweb taskweb - -"
+      ];
 
       systemd.services.taskweb = {
         description = "brainium の task を tailnet に出す taskweb";
