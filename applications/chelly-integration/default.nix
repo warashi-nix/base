@@ -3,6 +3,8 @@ let
   inherit (config.warashi) brainium claude;
 in
 {
+  imports = [ ./taskweb.nix ];
+
   config = lib.mkMerge [
     (lib.mkIf claude.enable {
       warashi.chelly = {
