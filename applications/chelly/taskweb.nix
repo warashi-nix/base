@@ -1,6 +1,7 @@
-# tailnet に入れない Mac でも、volume の brainium の clone の task をその Mac のブラウザで見る。
-# Mac には Linux の builder が無いので、taskweb は Podman machine のコンテナの中で brainium の
-# flake.lock が固定する版を nix から取る。
+# tailnet に入れない Mac でも、chelly run が作業を始める clone (brainium やそれに相当する repo)
+# の task をその Mac のブラウザで見る。
+# Mac には Linux の builder が無いので、taskweb は Podman machine のコンテナの中で、その repo の
+# flake が packages に出す brainium-tools を nix から取る。
 {
   config,
   lib,
@@ -8,8 +9,9 @@
   ...
 }:
 let
-  inherit (config.warashi) brainium chelly;
-  clone = "${brainium.repository}/${chelly.handoffRepos.${brainium.repository}}";
+  chelly = config.warashi.chelly;
+  repo = chelly.handoffSessionRepo;
+  clone = "${repo}/${chelly.handoffRepos.${repo}}";
   # chelly-prepare と同じく、nix は無ければ image の installer で専用の volume に入れる。
   inner = ''
     set -euo pipefail
@@ -37,10 +39,7 @@ in
   config =
     lib.mkIf
       (
-        chelly.enable
-        && pkgs.stdenv.hostPlatform.isDarwin
-        && brainium.repository != null
-        && chelly.handoffRepos ? ${brainium.repository}
+        chelly.enable && pkgs.stdenv.hostPlatform.isDarwin && repo != null && chelly.handoffRepos ? ${repo}
       )
       {
         home.packages = [ package ];

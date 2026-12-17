@@ -30,6 +30,7 @@ in
     ./podman-machine.nix
     ./prepare
     ./remote.nix
+    ./taskweb.nix
   ];
 
   options.warashi.chelly = {
