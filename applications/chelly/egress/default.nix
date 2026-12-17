@@ -20,18 +20,21 @@ let
       allow = ecfg.allow.daily;
       mirrors = true;
       agent = true;
+      goProxy = true;
     };
     restricted = {
       subnet = 201;
       allow = ecfg.allow.restricted;
       mirrors = false;
       agent = true;
+      goProxy = false;
     };
     web = {
       subnet = 202;
       allow = null;
       mirrors = true;
       agent = true;
+      goProxy = true;
     };
     # 宛先は repo の依存で変わるので、web と同じく名前では絞らない。
     prepare = {
@@ -39,6 +42,7 @@ let
       allow = null;
       mirrors = false;
       agent = false;
+      goProxy = cfg.prepare.enable;
     };
   };
   address = profile: "10.89.${toString profile.subnet}.2";
@@ -85,11 +89,19 @@ let
         ]
       ) profiles
     )
-    ++ optionals (cfg.prepare.enable && cfg.goProxy.allow != [ ]) [
-      "acl go_proxy dstdomain -n ${cfg.goProxy.host}"
-      "acl go_proxy_port port ${toString cfg.goProxy.port}"
-      "http_access allow from_prepare !CONNECT go_proxy go_proxy_port"
-    ]
+    # web の行は private な宛先と 80・443 以外を許さないので、go-proxy はその前に許す。
+    ++ optionals (cfg.goProxy.allow != [ ]) (
+      [
+        "acl go_proxy dstdomain -n ${cfg.goProxy.host}"
+        "acl go_proxy_port port ${toString cfg.goProxy.port}"
+      ]
+      ++ concatLists (
+        mapAttrsToList (
+          name: profile:
+          optionals profile.goProxy [ "http_access allow from_${name} !CONNECT go_proxy go_proxy_port" ]
+        ) profiles
+      )
+    )
     ++ concatLists (
       mapAttrsToList (
         name: profile:
