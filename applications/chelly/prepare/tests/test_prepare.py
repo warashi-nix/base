@@ -26,7 +26,8 @@ stdin = sys.stdin.buffer.read() if "--interactive" in args else b""
 calls.append({"args": args, "stdin": stdin.hex(), "token": os.environ.get("CHELLY_NPM_TOKEN")})
 json.dump(calls, open(log, "w"))
 if "--label=chelly-prepare=collect" in args:
-    source = next(a.removeprefix("--volume=").split(":")[0] for a in args if a.endswith(":/src:ro"))
+    mount = dict(o.partition("=")[::2] for o in next(a for a in args if a.startswith("--mount=")).removeprefix("--mount=").split(","))
+    source = os.path.join(os.environ["FAKE_VOLUMES"], mount["source"], mount["subpath"])
     script = args[args.index("-c") + 1]
     sys.exit(subprocess.run(["bash", "-c", script], cwd=source).returncode)
 if args[:2] == ["network", "exists"]:
@@ -47,7 +48,7 @@ class PrepareTest(unittest.TestCase):
         test_tmp.mkdir(parents=True, exist_ok=True)
         self.temporary = tempfile.TemporaryDirectory(dir=test_tmp)
         self.root = Path(self.temporary.name)
-        self.workspaces = self.root / "workspaces"
+        self.volumes = self.root / "volumes"
         self.podman = self.root / "podman"
         self.podman.write_text(FAKE_PODMAN)
         self.podman.chmod(0o755)
@@ -63,19 +64,21 @@ class PrepareTest(unittest.TestCase):
             "PATH": os.environ["PATH"],
             "HOME": str(self.root / "home"),
             "CHELLY_PREPARE_PODMAN": str(self.podman),
-            "CHELLY_PREPARE_WORKSPACES": str(self.workspaces),
             "CHELLY_PREPARE_COLLECT": str(COLLECT),
             "CHELLY_PREPARE_SCRIPT": str(SCRIPT),
             "CHELLY_PREPARE_RUN_ARGS": "--volume=chelly-prepare-nix:/nix",
             "CHELLY_PREPARE_HOST_ARGS": "--log-driver=none",
             "PODMAN_LOG": str(self.podman_log),
+            "FAKE_VOLUMES": str(self.volumes),
+            "CHELLY_HANDOFF_VOLUME": "handoff",
+            "CHELLY_RUN_CLONES": "github.com/acme/app/main",
         }
 
     def tearDown(self):
         self.temporary.cleanup()
 
     def make_clone(self, project, files):
-        clone = self.workspaces / project
+        clone = self.volumes / "handoff" / project
         clone.mkdir(parents=True)
         subprocess.run(["git", "init", "-q", str(clone)], check=True)
         for name, content in files.items():
@@ -85,12 +88,12 @@ class PrepareTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(clone), "add", "."], check=True)
         return clone
 
-    def prepare(self, *args, cwd=None, extra_env=None):
+    def prepare(self, *args, extra_env=None):
         if self.podman_log.exists():
             self.podman_log.unlink()
         env = dict(self.env, **(extra_env or {}))
         return subprocess.run(
-            ["python3", str(PREPARE), *args], env=env, cwd=cwd or self.clone,
+            ["python3", str(PREPARE), *args], env=env, cwd=self.root,
             stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
         )
 
@@ -112,7 +115,8 @@ class PrepareTest(unittest.TestCase):
         self.prepare()
         [collect] = self.calls("collect")
         self.assertIn("--network=none", collect["args"])
-        self.assertIn(f"--volume={self.clone}:/src:ro", collect["args"])
+        self.assertIn("--mount=type=volume,source=handoff,destination=/src,subpath=github.com/acme/app/main,ro",
+                      collect["args"])
 
     def test_host_arguments_apply_to_both_containers(self):
         self.prepare()
@@ -136,27 +140,30 @@ class PrepareTest(unittest.TestCase):
         self.prepare()
         [prep] = self.calls("prepare")
         joined = " ".join(prep["args"])
-        self.assertNotIn(str(self.clone), joined)
+        self.assertNotIn("subpath=", joined)
         self.assertNotIn("claude-state", joined)
         self.assertNotIn("--env-file", joined)
 
-    def test_handoff_clones_mounted_into_ghq_are_prepared_too(self):
-        other = self.make_clone("github.com/acme/lib/topic", {"package-lock.json": "{}\n"})
-        mounts = f"claude-state:/home/user/.claude,{other}:/home/warashi/ghq/github.com/acme/lib"
-        result = self.prepare(extra_env={"CHELLY_RUN_MOUNTS": mounts})
+    def test_every_mounted_clone_is_prepared_once(self):
+        self.make_clone("github.com/acme/lib/topic", {"package-lock.json": "{}\n"})
+        clones = "github.com/acme/app/main,github.com/acme/lib/topic,github.com/acme/app/main"
+        result = self.prepare(extra_env={"CHELLY_RUN_CLONES": clones})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(len(self.calls("prepare")), 2)
 
-    def test_directories_outside_a_clone_skip_preparation(self):
-        outside = self.workspaces / "scratch"
-        outside.mkdir()
-        result = self.prepare(cwd=outside)
+    def test_a_run_without_clones_skips_preparation(self):
+        result = self.prepare(extra_env={"CHELLY_RUN_CLONES": ""})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls("collect"), [])
 
+    def test_clones_without_their_volume_are_refused(self):
+        result = self.prepare(extra_env={"CHELLY_HANDOFF_VOLUME": ""})
+        self.assertEqual(result.returncode, 1)
+        self.assertEqual(self.calls("collect"), [])
+
     def test_clone_without_dependency_files_skips_preparation(self):
-        bare = self.make_clone("github.com/acme/docs/main", {"README.md": "x\n"})
-        result = self.prepare(cwd=bare)
+        self.make_clone("github.com/acme/docs/main", {"README.md": "x\n"})
+        result = self.prepare(extra_env={"CHELLY_RUN_CLONES": "github.com/acme/docs/main"})
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.calls("prepare"), [])
 

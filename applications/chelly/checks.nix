@@ -9,7 +9,5 @@
   chelly-gvproxy-egress-log = pkgs.callPackage ./egress-log/package.nix {
     logPath = "/tmp/chelly-egress.log";
   };
-  chelly-prepare = pkgs.callPackage ./prepare/package.nix {
-    workspaces = "/srv/chelly-workspaces";
-  };
+  chelly-prepare = pkgs.callPackage ./prepare/package.nix { };
 }

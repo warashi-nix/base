@@ -8,7 +8,6 @@
   podman,
   python3,
   util-linux,
-  workspaces,
   runArgs ? [ ],
   hostArgs ? [ ],
   npmTokenFile ? null,
@@ -51,7 +50,6 @@ stdenvNoCC.mkDerivation {
     makeWrapper ${python3}/bin/python3 "$out/bin/chelly-prepare" \
       --add-flags "$out/libexec/chelly-prepare/prepare.py" \
       --set CHELLY_PREPARE_PODMAN ${lib.getExe podman} \
-      --set CHELLY_PREPARE_WORKSPACES ${lib.escapeShellArg workspaces} \
       --set CHELLY_PREPARE_COLLECT "$out/libexec/chelly-prepare/collect.sh" \
       --set CHELLY_PREPARE_SCRIPT "$out/libexec/chelly-prepare/prepare.sh" \
       --set CHELLY_PREPARE_RUN_ARGS ${lib.escapeShellArg (lib.concatStringsSep "\n" runArgs)} \

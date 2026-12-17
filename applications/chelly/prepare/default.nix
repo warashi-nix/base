@@ -10,7 +10,6 @@ let
   cache = "/home/warashi/.cache/chelly-prepare";
   package = pkgs.callPackage ./package.nix {
     podman = cfg.podmanPackage;
-    inherit (cfg) workspaces;
     runArgs = [
       # keep-id は agent と同じ uid で volume に書き、agent から読めるようにするため。
       "--userns=keep-id"

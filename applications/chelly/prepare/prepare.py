@@ -7,7 +7,6 @@ import tarfile
 from pathlib import Path, PurePosixPath
 import subprocess
 
-GHQ = "/home/warashi/ghq/"
 # 既定では、準備と中継は agent のいない isolate=strict の network にだけつなぐ。中継を internal
 # network に分けると、そちらの aardvark が外の名前に NXDOMAIN を返し、準備が名前を引けなくなる。
 NETWORK = "chelly-prepare"
@@ -34,7 +33,6 @@ def fail(message):
 class Config:
     def __init__(self, env):
         self.podman = env.pop("CHELLY_PREPARE_PODMAN")
-        self.workspaces = Path(env.pop("CHELLY_PREPARE_WORKSPACES"))
         self.collect = Path(env.pop("CHELLY_PREPARE_COLLECT")).read_text()
         self.script = Path(env.pop("CHELLY_PREPARE_SCRIPT")).read_text()
         self.run_args = [a for a in env.pop("CHELLY_PREPARE_RUN_ARGS").split("\n") if a]
@@ -46,32 +44,12 @@ class Config:
         self.relay_networks = [n for n in env.pop("CHELLY_PREPARE_RELAY_NETWORKS", "").split("\n") if n]
 
 
-def clone_of(path, root):
-    try:
-        relative = path.relative_to(root)
-    except ValueError:
-        return None
-    current = root
-    for part in relative.parts:
-        current = current / part
-        if (current / ".git").exists():
-            return current
-    return None
-
-
-def sources(config):
-    root = config.workspaces.resolve()
-    found = []
-    candidates = [Path.cwd().resolve()]
-    for mount in filter(None, os.environ.get("CHELLY_RUN_MOUNTS", "").split(",")):
-        source, _, rest = mount.partition(":")
-        if source.startswith("/") and rest.startswith(GHQ):
-            candidates.append(Path(source).resolve())
-    for candidate in candidates:
-        clone = clone_of(candidate, root)
-        if clone and clone not in found:
-            found.append(clone)
-    return [(clone, clone.relative_to(root).as_posix()) for clone in found]
+def sources():
+    volume = os.environ.get("CHELLY_HANDOFF_VOLUME", "")
+    clones = list(dict.fromkeys(filter(None, os.environ.get("CHELLY_RUN_CLONES", "").split(","))))
+    if clones and not volume:
+        fail("CHELLY_RUN_CLONES is set without CHELLY_HANDOFF_VOLUME")
+    return [(volume, clone) for clone in clones]
 
 
 def read_set(data):
@@ -109,10 +87,11 @@ def report(message):
     print(f"chelly-prepare: {message}", file=sys.stderr, flush=True)
 
 
-def collect(config, clone):
+def collect(config, volume, clone):
     result = subprocess.run(
         [config.podman, "run", "--rm", "--pull=never", "--network=none", "--userns=keep-id",
-         "--label=chelly-prepare=collect", *config.host_args, "--workdir=/src", f"--volume={clone}:/src:ro",
+         "--label=chelly-prepare=collect", *config.host_args, "--workdir=/src",
+         f"--mount=type=volume,source={volume},destination=/src,subpath={clone},ro",
          "--entrypoint=bash", config.image, "-c", config.collect],
         stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
     )
@@ -181,12 +160,12 @@ def main(argv):
     # 端末を閉じたときや外から止められたときも、finally で中継を消してから終わる。
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, lambda received, _frame: sys.exit(128 + received))
-    for clone, project in sources(config):
-        report(f"collecting dependency files of {project}")
-        files = collect(config, clone)
+    for volume, clone in sources():
+        report(f"collecting dependency files of {clone}")
+        files = collect(config, volume, clone)
         if files:
-            report(f"preparing {project}")
-            prepare(config, project, files)
+            report(f"preparing {clone}")
+            prepare(config, clone, files)
 
 if __name__ == "__main__":
     main(sys.argv[1:])
