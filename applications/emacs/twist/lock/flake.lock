@@ -131,11 +131,11 @@
     "envrc": {
       "flake": false,
       "locked": {
-        "lastModified": 1796579082,
-        "narHash": "sha256-JKOB34WkNKhYAWm3RFG6CjwDtZziRqaJk/icF1wJGEA=",
+        "lastModified": 1797610520,
+        "narHash": "sha256-/ScAcQ67jbFiW9J1uRJec16HOTjX7yqMm5kn6r2DxAw=",
         "owner": "purcell",
         "repo": "envrc",
-        "rev": "8c12cccbf4b2647db7b339157ca40e006486f6ab",
+        "rev": "f8c6a4302ce1f55073fdb183d503ba6de01d91bc",
         "type": "github"
       },
       "original": {
