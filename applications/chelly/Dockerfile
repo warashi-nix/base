@@ -119,13 +119,6 @@ RUN set -eu; \
         --exclude=CHANGELOG.md --exclude=LICENSE --exclude=README.md; \
     rm -f "/tmp/${archive}" /tmp/node_checksums.txt
 
-# /nix は実行時に named volume で覆われ、イメージ側の /nix は見えない。
-# nix profile に入れてもイメージ再ビルド時に volume 側と食い違うため、npm で
-# /usr/local 配下に入れる。
-ARG CLAUDE_AGENT_ACP_VERSION="latest"
-RUN --mount=type=cache,target=/root/.npm,sharing=locked \
-    npm install -g "@agentclientprotocol/claude-agent-acp@${CLAUDE_AGENT_ACP_VERSION}"
-
 RUN \
     if ! getent group "${GID}" > /dev/null; then \
         groupadd -g "${GID}" warashi; \
@@ -327,12 +320,7 @@ USER warashi
 ENV USER=warashi
 WORKDIR /home/warashi
 
-# CLAUDE_CODE_EXECUTABLE で PATH の claude を指すのは、claude-agent-acp が既定で
-# @anthropic-ai/claude-agent-sdk にぶら下がる native binary を使い、CLI の版が acp の
-# リリース周期に縛られるため。バンドルを消さずに環境変数で上書きするのは、これが
-# アダプタ側の公式な分岐 (claudeCliPath) であるため。
 ENV \
-    CLAUDE_CODE_EXECUTABLE=/home/warashi/.local/bin/claude \
     CLAUDE_CONFIG_DIR=/home/warashi/.claude \
     LANG=C.UTF-8 \
     PATH="/opt/chelly-shims:/home/warashi/.nix-profile/bin:/home/warashi/.local/bin:${PATH}" \
@@ -431,7 +419,7 @@ fi
 # 同じ store へ並行に書き込ませないため。判定をロックの外に出すと、待たされた側が
 # 古い判定結果のまま走ってしまうので、判定ごとロック内に入れている。
 # 出力を溜めて失敗時だけ stderr へ流すのは、成功時に進捗表示で画面を汚さず、かつ
-# stdout でプロトコルを話す ACP エージェントへ何も漏らさないため。
+# 渡されたコマンドの stdout を読む呼び出し元へ何も混ぜないため。
 # ロックの外にも判定があるのは、nix が既に PATH にあるときに /nix へロックファイルを作らないため。
 if ! command -v nix >/dev/null 2>&1; then
   if ! chelly_nix_install_log="$(flock /nix/.chelly-install.lock sh -c '
