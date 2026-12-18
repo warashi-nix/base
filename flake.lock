@@ -1415,11 +1415,11 @@
     "transient": {
       "flake": false,
       "locked": {
-        "lastModified": 1796051411,
-        "narHash": "sha256-izFEAK7VpZiWmmhtjID/ctojrqi5Fho/fCmDcTzf278=",
+        "lastModified": 1797619855,
+        "narHash": "sha256-NFf3ZgUPETvf7FxCogD4Dw5D58igSH7s27Y76+wZZgE=",
         "owner": "magit",
         "repo": "transient",
-        "rev": "c2f20c45e7c2aee97d7279f287e8a6ad798a2cfd",
+        "rev": "289cf5da5e3e10f32b784849a2ddb35b7ec2e531",
         "type": "github"
       },
       "original": {
