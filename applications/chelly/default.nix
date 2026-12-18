@@ -22,6 +22,7 @@ let
 in
 {
   imports = [
+    ./agents/claude.nix
     ./dedicated.nix
     ./egress
     ./egress-log

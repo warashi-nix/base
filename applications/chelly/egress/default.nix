@@ -190,12 +190,11 @@ in
     allow = {
       restricted = mkOption {
         type = types.listOf types.str;
-        default = [
-          "api.anthropic.com"
-          "claude.ai"
-          "platform.claude.com"
-        ];
-        description = "`chelly run --profile restricted` の agent が CONNECT できる名前 (443 だけ)。";
+        default = [ ];
+        description = ''
+          `chelly run --profile restricted` の agent が CONNECT できる名前 (443 だけ)。
+          agent が動くのに要る疎通先は agents/ の各 agent が足す。
+        '';
       };
       daily = mkOption {
         type = types.listOf types.str;
