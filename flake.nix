@@ -191,6 +191,9 @@
             checks =
               inputs'.my-emacs.checks
               // import ./applications/checks.nix { inherit pkgs; }
+              // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+                chelly-vm-reclaim = pkgs.callPackage ./modules/nixos/chelly-vm/reclaim/test.nix { };
+              }
               // {
                 devShell = config.devShells.default;
               };
