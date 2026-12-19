@@ -371,11 +371,11 @@
     "orderless": {
       "flake": false,
       "locked": {
-        "lastModified": 1797615904,
-        "narHash": "sha256-vAehJ8JONo8OjLKrKaLP8v6faiWxKbAxzl978kvaDII=",
+        "lastModified": 1797665592,
+        "narHash": "sha256-zVmqUzACIW8AJiQqfr3gKCGwtqaJUsLT6nwgLYVfFbs=",
         "owner": "oantolin",
         "repo": "orderless",
-        "rev": "e4e508a90f8f9c3e04fdf4b6e8348ecd3ac141ce",
+        "rev": "d177e267f07817a6cb590a81b4ff4e2fca0ce76a",
         "type": "github"
       },
       "original": {
