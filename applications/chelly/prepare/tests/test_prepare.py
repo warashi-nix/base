@@ -142,6 +142,7 @@ class PrepareTest(unittest.TestCase):
         joined = " ".join(prep["args"])
         self.assertNotIn("subpath=", joined)
         self.assertNotIn("claude-state", joined)
+        self.assertNotIn("pi-state", joined)
         self.assertNotIn("--env-file", joined)
 
     def test_every_mounted_clone_is_prepared_once(self):
