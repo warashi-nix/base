@@ -23,6 +23,7 @@ in
 {
   imports = [
     ./agents/claude.nix
+    ./agents/pi.nix
     ./dedicated.nix
     ./egress
     ./egress-log

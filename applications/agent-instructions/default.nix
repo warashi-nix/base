@@ -14,7 +14,7 @@ in
       type = types.lines;
       default = builtins.readFile ./AGENTS.md;
       description = ''
-        Claude Code / Copilot CLI に共通のグローバル指示。
+        Claude Code / Copilot CLI / pi に共通のグローバル指示。
         各エージェントのモジュールが text を自分の指示ファイルへ埋め込む。
       '';
     };

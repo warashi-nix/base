@@ -1,6 +1,6 @@
 { config, lib, ... }:
 let
-  inherit (config.warashi) brainium claude;
+  inherit (config.warashi) brainium claude pi;
 in
 {
   config = lib.mkMerge [
@@ -10,6 +10,7 @@ in
         claudeExtraSettings = if claude.extraSettingsSources != [ ] then claude.extraSettings else null;
       };
     })
+    (lib.mkIf pi.enable { warashi.chelly.piBundle = pi.bundle; })
     (lib.mkIf (brainium.repository != null) {
       warashi.chelly = {
         # brainium に相当する別の repo を使うホストが mkForce 無しで差し替えられるようにする。
