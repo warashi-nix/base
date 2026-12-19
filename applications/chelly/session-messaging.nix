@@ -38,7 +38,7 @@ in
       if ! podman image exists chelly:latest; then
         exit 0
       fi
-      if podman run --detach --init --name ${name} --network=none --log-driver=none \
+      if podman run --detach --init --rm --name ${name} --network=none --log-driver=none \
         --entrypoint=sleep chelly:latest infinity >/dev/null; then
         exit 0
       fi

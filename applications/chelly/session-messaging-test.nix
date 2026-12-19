@@ -53,7 +53,7 @@ runCommand "chelly-session-messaging-check" { } ''
 
   setup image
   "$anchor"
-  grep -q '^run --detach --init --name chelly-pid .*chelly:latest' "$STATE/calls"
+  grep -q '^run --detach --init --rm --name chelly-pid .*chelly:latest' "$STATE/calls"
 
   setup image race
   "$anchor"
