@@ -14,7 +14,10 @@ let
   dataDir = "${config.users.users.${owner}.home}/.local/share/chelly";
 in
 {
-  imports = [ inputs.microvm.nixosModules.host ];
+  imports = [
+    inputs.microvm.nixosModules.host
+    ./reclaim
+  ];
 
   options.warashi.chelly-vm = {
     enable = lib.mkEnableOption "chelly agent VM";
