@@ -73,6 +73,11 @@ in
       type = types.int;
       description = "gid for container user.";
     };
+    cacheVolumes = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "消しても次の起動で取り直せる named volume。chelly VM の回収が、使われていないときに消す。";
+    };
     runtime_options = mkOption {
       type = types.attrsOf (types.attrsOf (types.listOf types.str));
       default = { };
@@ -106,6 +111,14 @@ in
     '';
 
     warashi.chelly = {
+      cacheVolumes = [
+        # keep-sorted start
+        "chelly-nix"
+        "go-cache"
+        "go-mod"
+        "nix-cache"
+        # keep-sorted end
+      ];
       runtime_options = {
         podman = {
           build = [

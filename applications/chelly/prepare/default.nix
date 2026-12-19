@@ -95,6 +95,10 @@ in
     warashi.chelly = {
       prepare.package = package;
       agentPreRun = mkAfter [ [ (getExe package) ] ];
+      cacheVolumes = [
+        "chelly-prepare-cache"
+        "chelly-prepare-nix"
+      ];
       settings.additional_mounts = [ "chelly-prepare-cache:${cache}:ro" ];
       runtime_options.podman.run = [ "--env=CHELLY_PREPARE_CACHE=${cache}" ];
     };
