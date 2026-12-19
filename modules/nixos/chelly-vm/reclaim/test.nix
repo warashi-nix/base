@@ -11,6 +11,7 @@ let
     case "$1 $2" in
     "image prune" | "volume rm") echo "podman $*" >>"$OUT" ;;
     "volume exists") [[ " $EXISTING " == *" $3 "* ]] ;;
+    "system df") [[ -z ''${DF_FAILS:-} ]] ;;
     "ps --all")
       volume=''${*: -1}
       if [[ " ''${BUSY:-} " == *" ''${volume#volume=} "* ]]; then echo c0ffee; fi
@@ -30,7 +31,7 @@ in
 runCommand "chelly-vm-reclaim-test" { } ''
   set -eu
   fail() { echo "FAIL: $*" >&2; cat "$OUT" >&2; exit 1; }
-  export OUT=$TMPDIR/out EXISTING BUSY
+  export OUT=$TMPDIR/out EXISTING BUSY DF_FAILS=
   # 期待する終了コード、期待する呼び出し、mode の順に渡す。
   check() {
     local want_status=$1 want_calls=$2 status=0
@@ -57,6 +58,10 @@ runCommand "chelly-vm-reclaim-test" { } ''
   check 75 "" volumes
   check 75 "podman image prune --all --force" all
   check 0 "podman image prune --force" images
+
+  # disk が満杯で内訳を出せなくても、回収は進める。
+  EXISTING="nix go" BUSY="" DF_FAILS=1
+  check 0 "$(printf 'podman image prune --all --force\npodman volume rm nix go')" all
 
   mkdir "$out"
 ''

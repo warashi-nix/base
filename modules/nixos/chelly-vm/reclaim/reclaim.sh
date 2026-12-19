@@ -26,8 +26,8 @@ images | volumes | all) ;;
 	;;
 esac
 
-# 溢れたときに何が増えたかを後から追えるよう、前後の内訳を出す。
-podman system df --verbose
+# 溢れたときに何が増えたかを後から追えるよう、前後の内訳を出す。満杯で出せなくても回収は進める。
+podman system df --verbose || true
 status=0
 case $mode in
 images) podman image prune --force ;;
@@ -38,5 +38,5 @@ all)
 	reclaim_volumes || status=$?
 	;;
 esac
-podman system df
+podman system df || true
 exit "$status"
