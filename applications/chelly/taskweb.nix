@@ -70,7 +70,13 @@ let
   image = pkgs.dockerTools.streamLayeredImage {
     name = "chelly-taskweb";
     contents = [ pkgs.dockerTools.caCertificates ];
-    config.Env = [ "HOME=/" ];
+    # tasklog は capture の時刻を、git はコミットの時刻を local time で書く。TZ だけでは、
+    # zoneinfo が image に無いので git の時刻が UTC のまま残る。
+    config.Env = [
+      "HOME=/"
+      "TZ=Asia/Tokyo"
+      "TZDIR=${pkgs.tzdata}/share/zoneinfo"
+    ];
     # store path はここに書いたものの閉包が image に入る。
     config.Labels.commands = "${serve} ${tools.taskweb-tailnet}";
   };
