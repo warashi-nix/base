@@ -87,6 +87,17 @@ class PrepareTest(unittest.TestCase):
         subprocess.run(["git", "-C", str(clone), "add", "."], check=True)
         return clone
 
+    def add_submodule(self, path, files):
+        library = self.root / "library"
+        subprocess.run(["git", "init", "-q", str(library)], check=True)
+        for name, content in files.items():
+            (library / name).write_text(content)
+        subprocess.run(["git", "-C", str(library), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(library), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "commit", "-q", "-m", "init"], check=True)
+        subprocess.run(["git", "-C", str(self.clone), "-c", "protocol.file.allow=always",
+                        "submodule", "--quiet", "add", str(library), path], check=True)
+
     def prepare(self, *args, extra_env=None):
         if self.podman_log.exists():
             self.podman_log.unlink()
@@ -129,14 +140,15 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(self.prepared_files(), ["flake.lock", "flake.nix", "go.mod", "sub/default.nix"])
 
     def test_dependency_files_of_checked_out_submodules_are_prepared(self):
-        library = self.root / "library"
-        subprocess.run(["git", "init", "-q", str(library)], check=True)
-        (library / "go.mod").write_text("module lib\n")
-        subprocess.run(["git", "-C", str(library), "add", "."], check=True)
-        subprocess.run(["git", "-C", str(library), "-c", "user.name=t", "-c", "user.email=t@example.com",
-                        "commit", "-q", "-m", "init"], check=True)
-        subprocess.run(["git", "-C", str(self.clone), "-c", "protocol.file.allow=always",
-                        "submodule", "--quiet", "add", str(library), "lib"], check=True)
+        self.add_submodule("lib", {"go.mod": "module lib\n"})
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("lib/go.mod", self.prepared_files())
+
+    def test_checked_out_submodules_that_are_not_active_are_prepared(self):
+        self.add_submodule("lib", {"go.mod": "module lib\n"})
+        # chelly handoff の clone は submodule を init せずに check out する。
+        subprocess.run(["git", "-C", str(self.clone), "config", "--remove-section", "submodule.lib"], check=True)
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertIn("lib/go.mod", self.prepared_files())
