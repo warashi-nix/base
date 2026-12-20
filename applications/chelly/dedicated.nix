@@ -107,7 +107,6 @@ in
       settings.mount_cwd = mkDefault false;
       # clone はコンテナ内の ~/ghq に見せる。macOS の $HOME はここと違う。
       settings.handoff_ghq_root = mkDefault "/home/warashi/ghq";
-      # modules/nixos/taskweb が guest でこの volume の clone を読む。
       settings.handoff_volume = mkDefault "chelly-handoff";
       settings.handoff_always = mapAttrsToList (ghq: id: "${ghq}/${id}") cfg.handoffRepos;
       settings.workdir = mkIf (cfg.handoffSessionRepo != null) (
