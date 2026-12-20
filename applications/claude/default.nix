@@ -136,30 +136,54 @@ in
 
       settings = mkDefaultRecursive {
         # keep-sorted start
-        advisorModel = "fable";
+        agentPushNotifEnabled = true;
+        attribution = false;
+        autoCompactEnabled = true;
+        autoConnectIde = false;
+        autoContinueAtUsageLimit = true;
+        autoInstallIdeExtension = false;
         autoMemoryEnabled = false;
+        autoScrollEnabled = true;
+        awaySummaryEnabled = true;
+        bashEditDiffEnabled = true;
+        claudeInChromeDefaultEnabled = false;
         cleanupPeriodDays = 10000;
-        disableArtifact = true;
+        copyFullResponse = false;
         disableBundledSkills = true;
         disableClaudeAiConnectors = true;
         disableDeepLinkRegistration = "disable";
         disableRemoteControl = true;
         effortLevel = "low";
+        emojiCompletionEnabled = true;
+        enableAllProjectMcpServers = false;
         enableArtifact = false;
         fastMode = false;
         feedbackSurveyRate = 0;
+        idleCompaction = true;
+        includeGitInstructions = false;
+        isolatePeerMachines = false;
         language = "japanese";
-        model = "sonnet";
+        leftArrowOpensAgents = false;
+        model = "haiku";
         outputStyle = "grilling";
-        preferredNotifChannel = "terminal_bell";
+        precomputeCompactionEnabled = false;
+        preferredNotifChannel = "ghostty";
         prefersReducedMotion = true;
+        promptCacheTtl = "1h";
         promptSuggestionEnabled = true;
+        remoteControlAtStartup = false;
         respondToBashCommands = false;
         showClearContextOnPlanAccept = true;
+        showNotificationPreviews = true;
+        showTurnDuration = true;
         spinnerTipsEnabled = false;
+        subagentPromptCacheTtl = "1h";
+        syncClaudeAiPlugins = false;
+        syncClaudeAiSkills = false;
         terminalProgressBarEnabled = true;
         theme = "auto";
-        tui = "fullscreen";
+        tui = "default";
+        ultracode = false;
         useAutoModeDuringPlan = true;
         viewMode = "focus";
         # keep-sorted end
@@ -171,33 +195,13 @@ in
           # keep-sorted start
           CLAUDE_BASH_MAINTAIN_PROJECT_WORKING_DIR = "1";
           CLAUDE_CODE_ENABLE_TELEMETRY = "1";
+          CLAUDE_CODE_EXPERIMENTAL_AGENT_TEAMS = "1";
           CLAUDE_CODE_EXPERIMENTAL_CODE_MODE = "1";
+          CLAUDE_CODE_EXPERIMENTAL_MCP_EVENTS = "1";
           # keep-sorted end
         };
         permissions = {
           defaultMode = "auto";
-          # 書き込み系だけを列挙するのは、読み取り系まで巻き込む server 単位の deny は allow で例外を作れないため
-          deny = map (verb: "mcp__plugin_slack_slack__slack_${verb}*") [
-            # keep-sorted start
-            "add"
-            "archive"
-            "create"
-            "delete"
-            "edit"
-            "invite"
-            "join"
-            "leave"
-            "pin"
-            "post"
-            "react"
-            "remove"
-            "schedule"
-            "send"
-            "set"
-            "update"
-            "upload"
-            # keep-sorted end
-          ];
         };
         statusLine = {
           type = "command";
