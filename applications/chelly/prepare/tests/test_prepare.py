@@ -128,6 +128,26 @@ class PrepareTest(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.prepared_files(), ["flake.lock", "flake.nix", "go.mod", "sub/default.nix"])
 
+    def test_dependency_files_of_checked_out_submodules_are_prepared(self):
+        library = self.root / "library"
+        subprocess.run(["git", "init", "-q", str(library)], check=True)
+        (library / "go.mod").write_text("module lib\n")
+        subprocess.run(["git", "-C", str(library), "add", "."], check=True)
+        subprocess.run(["git", "-C", str(library), "-c", "user.name=t", "-c", "user.email=t@example.com",
+                        "commit", "-q", "-m", "init"], check=True)
+        subprocess.run(["git", "-C", str(self.clone), "-c", "protocol.file.allow=always",
+                        "submodule", "--quiet", "add", str(library), "lib"], check=True)
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("lib/go.mod", self.prepared_files())
+
+    def test_submodules_that_are_not_checked_out_are_skipped(self):
+        subprocess.run(["git", "-C", str(self.clone), "update-index", "--add", "--cacheinfo",
+                        "160000,4b825dc642cb6eb9a060e54bf8d69288fbee4904,lib"], check=True)
+        result = self.prepare()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.prepared_files(), ["flake.lock", "flake.nix", "go.mod", "sub/default.nix"])
+
     def test_collected_files_are_handed_to_the_preparation_script(self):
         result = self.prepare()
         self.assertEqual(result.returncode, 0, result.stderr)
