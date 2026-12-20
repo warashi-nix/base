@@ -43,11 +43,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797745104,
-        "narHash": "sha256-egNTiF+l5NiIJOnoDVoQbjAnA4s0Fpl+XRSqlqPtg+8=",
+        "lastModified": 1797748388,
+        "narHash": "sha256-HtIMMMvW90FIS5Ed81leyiGBnCP85ivYZNDp50ctbyU=",
         "owner": "Warashi",
         "repo": "brainium-tools",
-        "rev": "785d9654f039829076279de14de23f6ead0c6b5a",
+        "rev": "fe577cc1b0fe180ca10eeecacd05141dfd5e76b4",
         "type": "github"
       },
       "original": {
