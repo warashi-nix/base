@@ -67,11 +67,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1797503510,
-        "narHash": "sha256-zGe0iYaOkowuxTPJMVNeNj9dh3lGeZZMByKWWfF5ZlA=",
+        "lastModified": 1797744625,
+        "narHash": "sha256-DYrbpBp5WxqwYx/8fROrzbIcfhV/wyvaQ2fTXP+mIlo=",
         "owner": "Warashi",
         "repo": "chelly",
-        "rev": "a37ef6e73ce1b716fb51ac1433d69beab66a57d4",
+        "rev": "7d11b8d6a3f277b642893ce3805fd3d78ddbb24a",
         "type": "github"
       },
       "original": {
