@@ -5,9 +5,7 @@
 set -euo pipefail
 hash=$1
 cache=$CHELLY_PREPARE_CACHE
-# 入れ子の podman で使う image (空白区切り)。ホストの設定から来るので集合の hash に入らず、stamp に含める。
-images=${CHELLY_PREPARE_IMAGES:-}
-stamp=$cache/prepared/$(printf '%s\n%s' "$hash" "$images" | sha256sum | cut -c1-64)
+stamp=$cache/prepared/$hash
 
 # 済んだ集合は、別の集合の準備が lock を持っていても待たない。stamp は準備の最後に置くので、
 # lock の外から見ても書きかけの cache を指さない。
@@ -107,21 +105,6 @@ if ((${#gomods[@]})); then
 	go=$(nix build --accept-flake-config --no-link --print-out-paths "${inputs[@]}" "nixpkgs#go^out")/bin/go
 	for gomod in "${gomods[@]}"; do
 		(cd "${gomod%/*}" && GOMODCACHE=$cache/go GOFLAGS=-modcacherw "$go" mod download >&2)
-	done
-fi
-
-# image は skopeo で tar に取り、準備に入れ子の podman の権限を渡さない。agent は要るときに podman load する。
-# tag は書き換わりうるが、取り直すのは tar を消したときだけにする。
-if [[ -n $images ]]; then
-	mkdir -p "$cache/images"
-	skopeo=$(nix build --no-link --print-out-paths "nixpkgs#skopeo^out")/bin/skopeo
-	read -r -a refs <<<"$images"
-	for ref in "${refs[@]}"; do
-		file=$cache/images/$(printf '%s' "$ref" | tr -c 'A-Za-z0-9._-' '_').tar
-		[[ -s $file ]] && continue
-		rm -f "$file.tmp"
-		"$skopeo" copy --quiet "docker://$ref" "docker-archive:$file.tmp:$ref" >&2
-		mv "$file.tmp" "$file"
 	done
 fi
 

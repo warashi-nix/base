@@ -20,9 +20,6 @@ let
       "--volume=chelly-prepare-cache:${cache}"
       "--env=CHELLY_PREPARE_CACHE=${cache}"
     ]
-    ++ optional (
-      cfg.prepare.images != [ ]
-    ) "--env=CHELLY_PREPARE_IMAGES=${concatStringsSep " " cfg.prepare.images}"
     # private な Go module は agent と同じく chelly-go-proxy から取り、準備に credential を渡さない。
     ++ filter (
       arg: hasPrefix "--env=GOPROXY=" arg || hasPrefix "--env=GONOSUMDB=" arg
@@ -42,15 +39,6 @@ in
 {
   options.warashi.chelly.prepare = {
     enable = mkEnableOption "agent の起動前に、mount する clone の依存を別のコンテナで用意する";
-    images = mkOption {
-      type = types.listOf (types.strMatching "[a-z0-9.-]+(:[0-9]+)?/[^[:space:]]+");
-      default = [ ];
-      example = [ "docker.io/library/postgres:17" ];
-      description = ''
-        agent の入れ子の podman で使う image。registry を含む名前で書く。準備が tar に取り、
-        agent は ~/.cache/chelly-prepare/images から podman load する。
-      '';
-    };
     npmRegistry = {
       tokenFile = mkOption {
         type = types.nullOr types.str;

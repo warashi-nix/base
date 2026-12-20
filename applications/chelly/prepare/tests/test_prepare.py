@@ -1,5 +1,4 @@
 import fcntl
-import hashlib
 import io
 import json
 import os
@@ -298,15 +297,14 @@ class PrepareScriptTest(unittest.TestCase):
         self.temporary.cleanup()
 
     def test_prepared_set_returns_without_waiting_for_another_preparation(self):
-        digest, images = "a" * 64, "docker.io/library/postgres:17"
-        stamp = hashlib.sha256(f"{digest}\n{images}".encode()).hexdigest()
+        digest = "a" * 64
         (self.cache / "prepared").mkdir()
-        (self.cache / "prepared" / stamp).touch()
+        (self.cache / "prepared" / digest).touch()
         with open(self.cache / ".lock", "w") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             result = subprocess.run(
                 ["bash", str(SCRIPT), digest],
-                env={"PATH": os.environ["PATH"], "CHELLY_PREPARE_CACHE": str(self.cache), "CHELLY_PREPARE_IMAGES": images},
+                env={"PATH": os.environ["PATH"], "CHELLY_PREPARE_CACHE": str(self.cache)},
                 stdin=subprocess.DEVNULL, capture_output=True, text=True, timeout=10,
             )
         self.assertEqual(result.returncode, 0, result.stderr)

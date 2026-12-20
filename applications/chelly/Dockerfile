@@ -207,7 +207,7 @@ COPY --chmod=0644 <<'EOF' /etc/chelly/AGENTS.md
 - コンテナが起動しても devShell に入れたとは限らない。期待した環境が無ければ起動時の診断や nix develop で原因を確かめる
 - nix と podman が使える。その場だけ必要なツールは nix shell / nix run で用意できる
 - DB などのサービスが必要なら podman (docker 互換コマンド・podman-compose あり) でコンテナとして起動できる
-- 環境変数 CHELLY_PREPARE_CACHE があれば、依存は起動前に別のコンテナで用意され、その read-only の cache にある。nix・npm・go はそこから取り、image は images/ の tar を podman load してから使う。そこに無い依存は取れないことがあるので、足すときは本人に頼む
+- 環境変数 CHELLY_PREPARE_CACHE があれば、依存は起動前に別のコンテナで用意され、その read-only の cache にある。nix・npm・go はそこから取る。そこに無い依存は取れないことがあるので、足すときは本人に頼む
 EOF
 
 RUN ln -s /etc/chelly/AGENTS.md /etc/claude-code/CLAUDE.md
