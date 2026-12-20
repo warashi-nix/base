@@ -1,7 +1,7 @@
 {
     "vim": {
         "cargoLock": null,
-        "date": "2026-12-19",
+        "date": "2026-12-20",
         "extract": null,
         "name": "vim",
         "passthru": null,
@@ -13,11 +13,11 @@
             "name": null,
             "owner": "vim",
             "repo": "vim",
-            "rev": "809ce58905b232000fbf501b031405cf2bc99c7b",
-            "sha256": "sha256-B5viWcZns2Av+WZ2b98VLuqoK6nGaXBH+cqw2D+X/XY=",
+            "rev": "4828f9294bc654b5c274ec3cfbf1ca5e087910f9",
+            "sha256": "sha256-O0WkqfhNdB6o49NVey9If5aUNKjASHrrEsUn2Ss+Cok=",
             "sparseCheckout": [],
             "type": "github"
         },
-        "version": "809ce58905b232000fbf501b031405cf2bc99c7b"
+        "version": "4828f9294bc654b5c274ec3cfbf1ca5e087910f9"
     }
 }
