@@ -16,8 +16,7 @@ in
     # /login の認証 (auth.json) と会話を残す。
     settings.additional_mounts = [ "pi-state:/home/warashi/.pi/agent" ];
     # ChatGPT の sign in と、その token で呼ぶ API (openai は api.openai.com、openai-codex は chatgpt.com)。
-    # 利用側が一括で差し替えられるよう、option の既定値と同じ優先度で足す。
-    egress.allow.restricted = mkOptionDefault [
+    egress.allow.restricted = [
       "api.openai.com"
       "auth.openai.com"
       "chatgpt.com"

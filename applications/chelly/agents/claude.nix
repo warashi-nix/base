@@ -41,8 +41,7 @@ in
       ];
       settings.additional_mounts = [ "claude-state:/home/warashi/.claude" ];
       runtime_options.podman.run = [ "--env=CLAUDE_CONFIG_DIR=/home/warashi/.claude" ];
-      # 利用側が一括で差し替えられるよう、option の既定値と同じ優先度で足す。
-      egress.allow.restricted = mkOptionDefault [
+      egress.allow.restricted = [
         "api.anthropic.com"
         "claude.ai"
         "platform.claude.com"
