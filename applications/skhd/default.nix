@@ -27,7 +27,7 @@ in
         };
         config = ''
           meh - e : open -a Emacs.app
-          meh - t : open -a Ghostty.app
+          meh - t : open -a Rex.app
         '';
       };
     };
