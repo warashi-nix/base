@@ -32,15 +32,15 @@
   };
   melpa = {
     pname = "melpa";
-    version = "bc4a156ff0a0e9da1e5255aa63d61ba31b081183";
+    version = "6638a308fcc0204c64a58dd6fb64e10ffb1222c5";
     src = fetchFromGitHub {
       owner = "melpa";
       repo = "melpa";
-      rev = "bc4a156ff0a0e9da1e5255aa63d61ba31b081183";
+      rev = "6638a308fcc0204c64a58dd6fb64e10ffb1222c5";
       fetchSubmodules = false;
-      sha256 = "sha256-ruMDXDaSh87AJ/MdMXkusoa1Lk0LJ3HDjAicOeXWDew=";
+      sha256 = "sha256-C4qD2CaEm7xVSHtLyUeIY+PjXMb05q/TFAD4Y5KLVCU=";
     };
-    date = "2026-12-20";
+    date = "2026-12-23";
   };
   nongnu-elpa = {
     pname = "nongnu-elpa";
