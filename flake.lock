@@ -838,11 +838,11 @@
     "marginalia": {
       "flake": false,
       "locked": {
-        "lastModified": 1797186407,
-        "narHash": "sha256-C3UEKF+IYMLYx6l9yr+GP8Dp3Zzu4EGiiiDb81+JUUE=",
+        "lastModified": 1797954159,
+        "narHash": "sha256-2LclcHSRLE75jz4PMinEudUKyXz5J5q+iF66MYuzpgM=",
         "owner": "minad",
         "repo": "marginalia",
-        "rev": "9b4e59268028a1e1355d645a5231e427d7fc58f9",
+        "rev": "f0dfc9e64b100bec3e7a2e08c8d4c7a067a3dd9b",
         "type": "github"
       },
       "original": {
