@@ -45,10 +45,10 @@ in
     };
 
     home-manager.users.${owner}.warashi.chelly.runtime_options.podman.run = [
+      # systemd の既定の udev rule が renderD* と kfd を 0666 にするので、group は持ち込まない。
+      # --group-add=keep-groups は podman の remote では使えない。
       "--device=/dev/dri"
       "--device=/dev/kfd"
-      # guest の render・video の group を rootless のコンテナに持ち込む。
-      # "--group-add=keep-groups"
     ];
 
     microvm.vms.chelly.config =
@@ -67,10 +67,6 @@ in
             mkdir -p $out/lib/firmware
             cp -r ${pkgs.linux-firmware}/lib/firmware/amdgpu $out/lib/firmware/
           '')
-        ];
-        users.users.${owner}.extraGroups = [
-          "render"
-          "video"
         ];
       };
   };
