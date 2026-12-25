@@ -192,6 +192,7 @@
               inputs'.my-emacs.checks
               // import ./applications/checks.nix { inherit pkgs; }
               // lib.optionalAttrs pkgs.stdenv.hostPlatform.isLinux {
+                chelly-vm-extract-vbios = pkgs.callPackage ./modules/nixos/chelly-vm/amdgpu/test.nix { };
                 chelly-vm-reclaim = pkgs.callPackage ./modules/nixos/chelly-vm/reclaim/test.nix { };
               }
               // {
