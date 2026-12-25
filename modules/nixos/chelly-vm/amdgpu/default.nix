@@ -48,7 +48,7 @@ in
       "--device=/dev/dri"
       "--device=/dev/kfd"
       # guest の render・video の group を rootless のコンテナに持ち込む。
-      "--group-add=keep-groups"
+      # "--group-add=keep-groups"
     ];
 
     microvm.vms.chelly.config =
