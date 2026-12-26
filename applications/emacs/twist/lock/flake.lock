@@ -436,11 +436,11 @@
     "ppp": {
       "flake": false,
       "locked": {
-        "lastModified": 1798186791,
-        "narHash": "sha256-QsAqDfaYaDcFHciHrNKBEg2MOZdHyca1aJBIr4wkd1I=",
+        "lastModified": 1798302216,
+        "narHash": "sha256-aZBSEHG0vHADoIPOdyw8euxxNhaK7QubispAfzYXvh0=",
         "owner": "conao3",
         "repo": "ppp.el",
-        "rev": "acaffc3e9c79c8d8b37b584c033ce7a5ca7cc9c2",
+        "rev": "ed857488da2168fea184fd7d7439edb6c79d9bd7",
         "type": "github"
       },
       "original": {
