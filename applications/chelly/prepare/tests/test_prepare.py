@@ -167,7 +167,7 @@ class PrepareTest(unittest.TestCase):
         self.assertIn("--volume=chelly-prepare-nix:/nix", prep["args"])
         self.assertEqual(prep["args"][prep["args"].index("-c") + 1], SCRIPT.read_text())
 
-    def test_preparation_never_sees_the_clone_or_credentials(self):
+    def test_preparation_has_no_clone_agent_state_or_default_env_file(self):
         self.prepare()
         [prep] = self.calls("prepare")
         joined = " ".join(prep["args"])
@@ -175,6 +175,16 @@ class PrepareTest(unittest.TestCase):
         self.assertNotIn("claude-state", joined)
         self.assertNotIn("pi-state", joined)
         self.assertNotIn("--env-file", joined)
+
+    def test_only_preparation_receives_explicit_env_files_in_order(self):
+        files = ["--env-file=/run/first", "--env-file=/run/second file"]
+        self.env["CHELLY_PREPARE_RUN_ARGS"] += "\n" + "\n".join(files)
+        result = self.relayed()
+        self.assertEqual(result.returncode, 0, result.stderr)
+        for label in ("collect", "relay", "prepare"):
+            [call] = self.calls(label)
+            actual = [arg for arg in call["args"] if arg.startswith("--env-file=")]
+            self.assertEqual(actual, files if label == "prepare" else [], label)
 
     def test_every_mounted_clone_is_prepared_once(self):
         self.make_clone("github.com/acme/lib/topic", {"package-lock.json": "{}\n"})

@@ -20,7 +20,8 @@ let
       "--volume=chelly-prepare-cache:${cache}"
       "--env=CHELLY_PREPARE_CACHE=${cache}"
     ]
-    # private な Go module は agent と同じく chelly-go-proxy から取り、準備に credential を渡さない。
+    ++ map (path: "--env-file=${path}") cfg.prepare.envfiles
+    # private な Go module は agent と同じく chelly-go-proxy から取り、Go の認証情報は渡さない。
     ++ filter (
       arg: hasPrefix "--env=GOPROXY=" arg || hasPrefix "--env=GONOSUMDB=" arg
     ) cfg.runtime_options.podman.run
@@ -39,6 +40,11 @@ in
 {
   options.warashi.chelly.prepare = {
     enable = mkEnableOption "agent の起動前に、mount する clone の依存を別のコンテナで用意する";
+    envfiles = mkOption {
+      type = types.listOf types.path;
+      default = [ ];
+      description = "準備コンテナだけに指定順で渡すホスト側の dotenv ファイル。agent の envfiles は引き継がない。";
+    };
     npmRegistry = {
       tokenFile = mkOption {
         type = types.nullOr types.str;
