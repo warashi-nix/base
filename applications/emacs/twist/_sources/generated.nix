@@ -8,15 +8,15 @@
 {
   epkgs = {
     pname = "epkgs";
-    version = "f5dd4f79ca2965345442fbc651bbfdfe1c3494b2";
+    version = "3324ad5477e68670d8d6b9949e5130e38e0bcf35";
     src = fetchFromGitHub {
       owner = "emacsmirror";
       repo = "epkgs";
-      rev = "f5dd4f79ca2965345442fbc651bbfdfe1c3494b2";
+      rev = "3324ad5477e68670d8d6b9949e5130e38e0bcf35";
       fetchSubmodules = false;
-      sha256 = "sha256-hQqrvy/bqgoxmn1vJ4F6fGISA7seXz3gx5lo9mLqMpY=";
+      sha256 = "sha256-tdJRlQsA/lMMF5xZAYFspG4tB1/ojk3wdlqiWYEBpTQ=";
     };
-    date = "2026-12-21";
+    date = "2026-12-24";
   };
   gnu-elpa = {
     pname = "gnu-elpa";
