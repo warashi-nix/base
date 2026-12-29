@@ -339,11 +339,11 @@
     "md-mode": {
       "flake": false,
       "locked": {
-        "lastModified": 1798047245,
-        "narHash": "sha256-qsTt6/zG0bhYPpvfK2IbLlSyI4WO9Gw/tKWf8NLSAIU=",
+        "lastModified": 1798534969,
+        "narHash": "sha256-JZGudE9xP+FIe2Uk0i+TDOSAkfnJCt+AyBE1gOQ7Ha8=",
         "owner": "yibie",
         "repo": "md-mode",
-        "rev": "7bb4be3afed4400aa7796f8e2f7b06e253bb4c05",
+        "rev": "41e9edd2323b3d02cfb44602c82a2c69611c96d6",
         "type": "github"
       },
       "original": {
