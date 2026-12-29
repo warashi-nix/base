@@ -576,10 +576,10 @@
     "tramp": {
       "flake": false,
       "locked": {
-        "lastModified": 1795940140,
-        "narHash": "sha256-jV6r+2iVNgs8b1xAI3EdF6msPCjV8EOhlBMZKv26aeo=",
+        "lastModified": 1798531563,
+        "narHash": "sha256-A/fltADv0ExdNjyO3MWS3a7r2NJG5X0QJDQB753W6K8=",
         "ref": "externals/tramp",
-        "rev": "1b4b05082a1d68faebfb56b47fd0fa1700b93175",
+        "rev": "71463395ebc2f44ff0322035af9034df1bd07574",
         "shallow": true,
         "type": "git",
         "url": "https://git.savannah.gnu.org/git/tramp.git"
