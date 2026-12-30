@@ -182,7 +182,7 @@ in
         syncClaudeAiSkills = false;
         terminalProgressBarEnabled = true;
         theme = "auto";
-        tui = "default";
+        tui = "fullscreen";
         ultracode = false;
         useAutoModeDuringPlan = true;
         viewMode = "focus";
