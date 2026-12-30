@@ -36,8 +36,6 @@ RUN --mount=type=cache,target=/var/cache/apt,sharing=locked \
     locales \
     ncurses-term \
     tzdata \
-    ripgrep \
-    fd-find \
     ;
 
 # ncurses-term は ghostty の名前でしか定義を持たず、Ghostty が渡す TERM=xterm-ghostty を引けない。
@@ -120,13 +118,6 @@ RUN set -eu; \
     tar -xJf "${archive}" --strip-components=1 -C /usr/local \
         --exclude=CHANGELOG.md --exclude=LICENSE --exclude=README.md; \
     rm -f "/tmp/${archive}" /tmp/node_checksums.txt
-
-# /nix は実行時に named volume で覆われ、イメージ側の /nix は見えない。
-# nix profile に入れてもイメージ再ビルド時に volume 側と食い違うため、npm で
-# /usr/local 配下に入れる。pi は fd と rg が PATH に無いと起動時に GitHub から取るので、apt で入れてある。
-ARG PI_CODING_AGENT_VERSION="latest"
-RUN --mount=type=cache,target=/root/.npm,sharing=locked \
-    npm install -g --ignore-scripts "@earendil-works/pi-coding-agent@${PI_CODING_AGENT_VERSION}"
 
 RUN \
     if ! getent group "${GID}" > /dev/null; then \
@@ -329,12 +320,9 @@ USER warashi
 ENV USER=warashi
 WORKDIR /home/warashi
 
-# PI_OFFLINE は pi の起動時の版確認と model 一覧の更新を止める。宛先の pi.dev は egress の
-# 許可リストに無く、版は image の作り直しで上げる。
 ENV \
     CLAUDE_CONFIG_DIR=/home/warashi/.claude \
     LANG=C.UTF-8 \
-    PI_OFFLINE=1 \
     PATH="/opt/chelly-shims:/home/warashi/.nix-profile/bin:/home/warashi/.local/bin:${PATH}" \
     TZ=Asia/Tokyo
 
@@ -344,7 +332,7 @@ RUN mkdir -p \
         /home/warashi/.cache/chelly-prepare \
         /home/warashi/.cache/go-build \
         /home/warashi/.cache/nix \
-        /home/warashi/.pi/agent \
+        /home/warashi/.codex \
         /home/warashi/go/pkg/mod
 
 RUN mkdir -p /home/warashi/.config/git && \
@@ -359,15 +347,20 @@ RUN mkdir -p /home/warashi/.claude
 ADD --chown=${UID}:${GID} --chmod=0666 https://claude.ai/install.sh /tmp/claude-install.sh
 RUN bash /tmp/claude-install.sh && rm -f /tmp/claude-install.sh
 
+# 本体は CODEX_HOME の下に入る。実行時の ~/.codex は volume で覆われるので、入れるときだけ別の場所にする。
+ADD --chown=${UID}:${GID} --chmod=0666 https://chatgpt.com/codex/install.sh /tmp/codex-install.sh
+RUN CODEX_HOME=/home/warashi/.local/share/codex CODEX_NON_INTERACTIVE=1 sh /tmp/codex-install.sh && \
+    rm -f /tmp/codex-install.sh
+
 RUN mkdir -p ~/.config/nix && \
     echo "experimental-features = nix-command flakes pipe-operators" >> ~/.config/nix/nix.conf
 
 RUN mkdir -p ~/.config/nixpkgs && \
     echo "{ allowUnfree = true; }" > ~/.config/nixpkgs/config.nix
 
-# 専用環境の ~/.claude と ~/.pi/agent は Podman volume なので、ホストの home-manager の
+# 専用環境の ~/.claude と ~/.codex は Podman volume なので、ホストの home-manager の
 # activation では書けない。同じ生成物 (CLAUDE.md、settings の override、output-styles、
-# skills、pi の AGENTS.md と APPEND_SYSTEM.md) を起動時に volume へ写す。呼ぶのは CHELLY_AGENT_CONFIG が
+# skills、Codex の AGENTS.md) を起動時に volume へ写す。呼ぶのは CHELLY_AGENT_CONFIG が
 # 指す bundle があるときだけで、通常入口は本人の実 ~/.claude を mount しているため触らない。
 # settings は volume にある runtime の値を残して、host と同じ jq の * (配列は置き換え) で
 # bundle を重ねる。
@@ -411,12 +404,11 @@ if [ -f "${bundle}/claude/settings.json" ]; then
   merge_settings '.[0] * .[1]' "${claude_dir}/settings.json" "${bundle}/claude/settings.json"
 fi
 
-# pi は /etc の指示を読まないので、コンテナの前提は本人の指示の後ろに足して渡す。
-if [ -d "${bundle}/pi" ]; then
-  pi_dir="${PI_CODING_AGENT_DIR:-${HOME}/.pi/agent}"
-  mkdir -p "${pi_dir}"
-  cat "${bundle}/pi/AGENTS.md" /etc/chelly/AGENTS.md >"${pi_dir}/AGENTS.md"
-  cp --no-preserve=mode "${bundle}/pi/APPEND_SYSTEM.md" "${pi_dir}/APPEND_SYSTEM.md"
+# Codex は /etc の指示を読まないので、コンテナの前提は本人の指示の後ろに足して渡す。
+if [ -d "${bundle}/codex" ]; then
+  codex_dir="${CODEX_HOME:-${HOME}/.codex}"
+  mkdir -p "${codex_dir}"
+  cat "${bundle}/codex/AGENTS.md" /etc/chelly/AGENTS.md >"${codex_dir}/AGENTS.md"
 fi
 EOF
 

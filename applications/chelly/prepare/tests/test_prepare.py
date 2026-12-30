@@ -173,7 +173,7 @@ class PrepareTest(unittest.TestCase):
         joined = " ".join(prep["args"])
         self.assertNotIn("subpath=", joined)
         self.assertNotIn("claude-state", joined)
-        self.assertNotIn("pi-state", joined)
+        self.assertNotIn("codex-state", joined)
         self.assertNotIn("--env-file", joined)
 
     def test_only_preparation_receives_explicit_env_files_in_order(self):
