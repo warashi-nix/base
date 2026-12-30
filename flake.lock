@@ -16,26 +16,6 @@
         "type": "github"
       }
     },
-    "agent-skills": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1795905462,
-        "narHash": "sha256-oclABsy5ng/iVA4OHtdxQVVN2ooVNBniWINnybJDJd4=",
-        "owner": "Kyure-A",
-        "repo": "agent-skills-nix",
-        "rev": "6286dc27cb0dc3eb8eb3eea50d750efd54bdfc07",
-        "type": "github"
-      },
-      "original": {
-        "owner": "Kyure-A",
-        "repo": "agent-skills-nix",
-        "type": "github"
-      }
-    },
     "brainium-tools": {
       "inputs": {
         "nixpkgs": [
@@ -1166,7 +1146,6 @@
     },
     "root": {
       "inputs": {
-        "agent-skills": "agent-skills",
         "brainium-tools": "brainium-tools",
         "chelly": "chelly",
         "darwin": "darwin",

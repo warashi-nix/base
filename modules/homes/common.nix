@@ -20,7 +20,6 @@ in
       users.${username} = { config, ... }: {
         imports = [
           # keep-sorted start
-          inputs.agent-skills.homeManagerModules.default
           inputs.direnv-instant.homeModules.direnv-instant
           inputs.emacs-twist.homeModules.emacs-twist
           inputs.nix-mac-app-identity.homeManagerModules.default

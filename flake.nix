@@ -1,12 +1,6 @@
 {
   inputs = {
     # keep-sorted start block=yes
-    agent-skills = {
-      url = "github:Kyure-A/agent-skills-nix";
-      inputs = {
-        nixpkgs.follows = "nixpkgs";
-      };
-    };
     brainium-tools = {
       url = "github:Warashi/brainium-tools";
       inputs.nixpkgs.follows = "nixpkgs";
