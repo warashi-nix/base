@@ -18,9 +18,7 @@ in
       "codex-state:/home/warashi/.codex"
     ]
     # ~/.codex/config.toml は Codex 自身が書き換えるので、配る設定は system の層に置く。
-    ++ optional (
-      cfg.codexBundle != null
-    ) "${cfg.agentConfigPath}/codex/config.toml:/etc/codex/config.toml:ro";
+    ++ optional (cfg.codexBundle != null) "${cfg.agentConfigPath}/codex/etc:/etc/codex:ro";
     # ChatGPT の sign in と、その token で呼ぶ API。
     egress.allow.restricted = [
       "api.openai.com"

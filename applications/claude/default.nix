@@ -13,17 +13,15 @@ let
   settingsFile = jsonFormat.generate "claude-settings-override.json" cfg.settings;
   memoryFile = pkgs.writeText "claude-memory.md" cfg.memory;
   # 最上位エージェントだけの指示は、subagent にも渡る CLAUDE.md ではなく output-style に置く
-  outputStyles = pkgs.writeTextDir "grilling.md" (
+  outputStyles = pkgs.writeTextDir "top-level.md" (
     ''
       ---
-      name: grilling
-      description: 変更の背景と目的を掘り下げ、認識を合わせてから着手する。
+      name: top-level
+      description: 最上位エージェントだけに要る指示。
       keep-coding-instructions: true
       ---
 
     ''
-    + config.warashi.agent-instructions.grillingBody
-    + "\n"
     + builtins.readFile ./top-level-instructions.md
   );
   # extraSettingsSources は host の runtime にある JSON なので含めない。
@@ -165,7 +163,7 @@ in
         language = "japanese";
         leftArrowOpensAgents = false;
         model = "haiku";
-        outputStyle = "grilling";
+        outputStyle = "top-level";
         precomputeCompactionEnabled = false;
         preferredNotifChannel = "ghostty";
         prefersReducedMotion = true;

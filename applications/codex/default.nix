@@ -7,6 +7,7 @@
 }:
 with lib;
 let
+  cfg = config.warashi.codex;
   instructions = pkgs.writeText "codex-AGENTS.md" config.warashi.agent-instructions.text;
   settings = (pkgs.formats.toml { }).generate "codex-config.toml" {
     # コンテナと egress の制限を境界にする。Codex の sandbox (bwrap) は chelly のコンテナの中では
@@ -15,19 +16,14 @@ let
     sandbox_mode = "danger-full-access";
     # 版は image の作り直しで上げる。
     check_for_update_on_startup = false;
-    # developer_instructions は subagent にも渡るので、最上位だけの指示だと本文で断る。
-    developer_instructions = ''
-      # Output Style: grilling
-
-      この節は最上位の agent (`/root`) だけに適用する。subagent は従わず、渡された依頼をそのまま進める。
-
-    ''
-    + config.warashi.agent-instructions.grillingBody;
   };
   bundle = pkgs.runCommand "codex-config-bundle" { } ''
-    mkdir -p "$out"
+    mkdir -p "$out/etc/skills"
     cp ${instructions} "$out/AGENTS.md"
-    cp ${settings} "$out/config.toml"
+    cp ${settings} "$out/etc/config.toml"
+    ${concatStringsSep "\n" (
+      mapAttrsToList (name: path: ''cp -r ${path} "$out/etc/skills/${name}"'') cfg.skills
+    )}
   '';
 in
 {
@@ -37,11 +33,16 @@ in
       default = true;
       description = "Enable warashi Codex CLI configurations.";
     };
+    skills = mkOption {
+      type = types.attrsOf types.path;
+      default = { };
+      description = "/etc/codex/skills 以下に配置する skill。名前がディレクトリ名になる。";
+    };
     bundle = mkOption {
       type = types.package;
       readOnly = true;
       description = ''
-        Codex に配る AGENTS.md と config.toml を束ねた store path。認証状態や履歴は含まない。
+        Codex に配る AGENTS.md と、/etc/codex に見せる etc を束ねた store path。認証状態や履歴は含まない。
       '';
     };
   };

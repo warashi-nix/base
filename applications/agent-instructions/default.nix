@@ -33,14 +33,6 @@ in
         共通指示の最終形。各エージェントのモジュールはこれを参照する。
       '';
     };
-    grillingBody = mkOption {
-      type = types.lines;
-      readOnly = true;
-      default = builtins.readFile ./grilling.md;
-      description = ''
-        依頼の意図を掘る指示の本文。最上位エージェントだけに適用するため text には含めない。
-      '';
-    };
   };
 
   # types.lines は定義同士を改行で連結するため、mkAfter で足すと箇条書きの間に空行が入る
