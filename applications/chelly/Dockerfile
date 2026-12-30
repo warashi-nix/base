@@ -359,7 +359,7 @@ RUN mkdir -p ~/.config/nixpkgs && \
     echo "{ allowUnfree = true; }" > ~/.config/nixpkgs/config.nix
 
 # 専用環境の ~/.claude と ~/.codex は Podman volume なので、ホストの home-manager の
-# activation では書けない。同じ生成物 (CLAUDE.md、settings の override、output-styles、
+# activation では書けない。同じ生成物 (CLAUDE.md、settings の override、
 # skills、Codex の AGENTS.md) を起動時に volume へ写す。呼ぶのは CHELLY_AGENT_CONFIG が
 # 指す bundle があるときだけで、通常入口は本人の実 ~/.claude を mount しているため触らない。
 # settings は volume にある runtime の値を残して、host と同じ jq の * (配列は置き換え) で
@@ -392,9 +392,6 @@ merge_settings() {
 if [ -f "${bundle}/claude/CLAUDE.md" ]; then
   mkdir -p "${claude_dir}"
   cp --no-preserve=mode "${bundle}/claude/CLAUDE.md" "${claude_dir}/CLAUDE.md"
-fi
-if [ -d "${bundle}/claude/output-styles" ]; then
-  copy_tree "${bundle}/claude/output-styles" "${claude_dir}/output-styles"
 fi
 for skill in "${bundle}"/claude/skills/*/; do
   [ -d "${skill}" ] || continue

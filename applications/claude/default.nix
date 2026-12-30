@@ -12,24 +12,11 @@ let
   mkDefaultRecursive = mapAttrsRecursive (_path: mkDefault);
   settingsFile = jsonFormat.generate "claude-settings-override.json" cfg.settings;
   memoryFile = pkgs.writeText "claude-memory.md" cfg.memory;
-  # 最上位エージェントだけの指示は、subagent にも渡る CLAUDE.md ではなく output-style に置く
-  outputStyles = pkgs.writeTextDir "top-level.md" (
-    ''
-      ---
-      name: top-level
-      description: 最上位エージェントだけに要る指示。
-      keep-coding-instructions: true
-      ---
-
-    ''
-    + builtins.readFile ./top-level-instructions.md
-  );
   # extraSettingsSources は host の runtime にある JSON なので含めない。
   bundle = pkgs.runCommand "claude-config-bundle" { } ''
     mkdir -p "$out/skills"
     ${optionalString (cfg.memory != "") ''cp ${memoryFile} "$out/CLAUDE.md"''}
     cp ${settingsFile} "$out/settings.json"
-    cp -r ${outputStyles} "$out/output-styles"
     ${concatStringsSep "\n" (
       mapAttrsToList (name: path: ''cp -r ${path} "$out/skills/${name}"'') cfg.skills
     )}
@@ -86,7 +73,7 @@ in
       type = types.package;
       readOnly = true;
       description = ''
-        CLAUDE.md、settings の override、output-styles、skills を束ねた store path。
+        CLAUDE.md、settings の override、skills を束ねた store path。
         activation が configDir に書く生成物と同じもので、認証状態や履歴は含まない。
       '';
     };
@@ -163,7 +150,7 @@ in
         language = "japanese";
         leftArrowOpensAgents = false;
         model = "haiku";
-        outputStyle = "top-level";
+        outputStyle = "Proactive";
         precomputeCompactionEnabled = false;
         preferredNotifChannel = "ghostty";
         prefersReducedMotion = true;
@@ -286,9 +273,6 @@ in
           ${optionalString (cfg.memory != "") ''
             run ${lib.getExe pkgs.rsync} -a ${memoryFile} ${escapeShellArg "${cfg.configDir}/CLAUDE.md"}
           ''}
-
-          run mkdir -p ${lib.escapeShellArg "${cfg.configDir}/output-styles"}
-          run ${lib.getExe pkgs.rsync} -a ${outputStyles}/ ${lib.escapeShellArg "${cfg.configDir}/output-styles/"}
 
           ${concatStringsSep "\n" (
             mapAttrsToList (name: path: ''
