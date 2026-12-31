@@ -16,7 +16,6 @@ in
 {
   imports = [
     inputs.microvm.nixosModules.host
-    ./amdgpu
     ./reclaim
   ];
 
