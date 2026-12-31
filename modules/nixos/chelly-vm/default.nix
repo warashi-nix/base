@@ -167,6 +167,9 @@ in
           ];
         };
 
+        # コンテナが swap を使える量は、remote.nix の --memory-swap が決める。
+        zramSwap.enable = true;
+
         virtualisation.podman.enable = true;
         users.users.${owner} = {
           isNormalUser = true;

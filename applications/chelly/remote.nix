@@ -43,6 +43,9 @@ in
         # guest の / は tmpfs で、既定の journald は agent の出力を丸ごと guest のメモリに積む。
         # 会話は claude-state に残り、attach は log driver に依らず通る。
         "--log-driver=none"
+        # --memory の 8G を超える分を guest の zram swap に逃がす。--memory と同じ値だと、
+        # コンテナのページは 1 つも swap に出ない。
+        "--memory-swap=12G"
       ];
     };
   };

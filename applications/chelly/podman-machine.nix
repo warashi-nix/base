@@ -35,6 +35,8 @@ in
 
   config = lib.mkIf (cfg.enable && pkgs.stdenv.hostPlatform.isDarwin) {
     warashi.chelly.stopped = lib.getExe stopped;
+    # 未指定だと swap を含めて --memory の 2 倍まで使える。
+    warashi.chelly.runtime_options.podman.run = [ "--memory-swap=8G" ];
     services.podman = {
       enable = true;
       package = cfg.podmanPackage;
