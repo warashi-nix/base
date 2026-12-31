@@ -56,10 +56,11 @@ in
       watch_cmd = [ "${check}" ];
       alert_cmd = notify;
       recovery_cmd = notify ++ [ "${cfg.name} の handoff の依頼はすべて取り込んだ" ];
-      interval = "1m";
+      # check のたびに chelly がコンテナを 1 つ作って消し、VM のディスクに数 MB 書く。
+      interval = "5m";
       # alert の stdin は直近で終わった失敗の stdout なので、threshold を interval より長くして、
       # 最初の alert までに失敗した check が 1 回は終わっているようにする。
-      threshold = "90s";
+      threshold = "6m";
       timeout = "30s";
       realert_interval = "1h";
     };
