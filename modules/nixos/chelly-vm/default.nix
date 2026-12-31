@@ -167,6 +167,10 @@ in
           ];
         };
 
+        # guest の / は tmpfs で、journal は再起動で消える。console は host の microvm@chelly の journal に
+        # 出るので、guest に送信役や認証情報を置かずに、host の journal と同じ先へ残せる。
+        services.journald.settings.Journal.ForwardToConsole = true;
+
         # コンテナが swap を使える量は、remote.nix の --memory-swap が決める。
         zramSwap.enable = true;
 
