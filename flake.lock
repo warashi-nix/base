@@ -802,11 +802,11 @@
     "magit-section": {
       "flake": false,
       "locked": {
-        "lastModified": 1797891111,
-        "narHash": "sha256-XEAinZgXLSjGR3m6Ef3NcqQVqIN2x/ARb92rTz+diMQ=",
+        "lastModified": 1798828870,
+        "narHash": "sha256-6TTM++imqCU14tp7wf/N4EeWEMHkYbCNyLW4mjJCyJg=",
         "owner": "magit",
         "repo": "magit",
-        "rev": "746581def259baf8755522d11e5485363d5bb14f",
+        "rev": "5cf8e7bdf0cbaaf792fa20ad010c9b2fad7a11a3",
         "type": "github"
       },
       "original": {
