@@ -560,11 +560,11 @@
     "textui": {
       "flake": false,
       "locked": {
-        "lastModified": 1792948453,
-        "narHash": "sha256-wykekboJStk5Nv8tpYpgzgQTT+4W9hQlOndZbI6SLR0=",
+        "lastModified": 1798774470,
+        "narHash": "sha256-taCd5IE9sWXbX8gf18KIc9a9y4Yy5SkZiTTDV4Ldlfo=",
         "owner": "yibie",
         "repo": "textui",
-        "rev": "f3bf19109a1e5304ffcadd61809e975b47350e7c",
+        "rev": "b2a5720b72b88582e6b0d876d7bde4f7f5de50e0",
         "type": "github"
       },
       "original": {
